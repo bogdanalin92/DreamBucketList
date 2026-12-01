@@ -2,7 +2,7 @@ name: bucketlist
 description: "A Flutter application for managing and sharing bucket lists with friends and family."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.0.0+7  # Updated to match Android versionCode
+version: 1.0.1+8
 
 environment:
   sdk: ^3.7.0
@@ -31,7 +31,7 @@ dependencies:
   # Using an alternative modern navigation package
   salomon_bottom_bar: ^3.3.2
   # AdMob Integration
-  google_mobile_ads: ^5.1.0
+  google_mobile_ads: ^9.2.0
   # Environment variables
   flutter_dotenv: ^5.1.0
   # FlutterFlow-style utilities and animations
