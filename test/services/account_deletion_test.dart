@@ -74,9 +74,39 @@ void main() {
     expect(result.map((i) => i.id), ['a', 'b', 'c', 'd']);
 
     expect(
-      localizeCloudImages(items, (_) async => throw StateError('gone')),
-      throwsA(isA<StateError>()),
+      localizeCloudImages(
+        items,
+        (_) async => throw FirebaseException(plugin: 'cloud_firestore'),
+      ),
+      throwsA(isA<FirebaseException>()),
     );
+  });
+
+  test('a missing cloud photo does not block localizing the rest', () async {
+    final items = [
+      BucketListItem(
+        userId: 'me',
+        id: 'gone',
+        item: 'G',
+        image: 'firestore-image:gone/v1',
+      ),
+      BucketListItem(
+        userId: 'me',
+        id: 'a',
+        item: 'A',
+        image: 'firestore-image:a/v1',
+      ),
+    ];
+
+    final result = await localizeCloudImages(items, (marker) async {
+      if (marker.contains('gone')) throw StateError('Shared image not found');
+      return '/local/a.jpg';
+    });
+
+    expect(result.map((i) => i.image), [
+      'firestore-image:gone/v1',
+      '/local/a.jpg',
+    ]);
   });
 
   group('accountDeletionCode', () {

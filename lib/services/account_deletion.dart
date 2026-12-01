@@ -4,19 +4,25 @@ import '../models/bucket_list_item.dart';
 import 'cloud_image_service.dart';
 
 /// Replaces every `firestore-image:` marker with a local copy made by
-/// [saveLocally], so photos survive deletion of the cloud data. Throws if any
-/// copy fails; nothing is changed in that case.
+/// [saveLocally], so photos survive deletion of the cloud data. Throws on any
+/// failure except a photo that no longer exists in the cloud.
 Future<List<BucketListItem>> localizeCloudImages(
   List<BucketListItem> items,
   Future<String> Function(String marker) saveLocally,
 ) async {
   final result = <BucketListItem>[];
   for (final item in items) {
-    result.add(
-      CloudImageService.isCloudImage(item.image)
-          ? item.copyWith(image: await saveLocally(item.image!))
-          : item,
-    );
+    if (!CloudImageService.isCloudImage(item.image)) {
+      result.add(item);
+      continue;
+    }
+    try {
+      result.add(item.copyWith(image: await saveLocally(item.image!)));
+    } on StateError {
+      // The photo is already gone (CloudImageService: 'Shared image not
+      // found'); keep the dangling marker rather than block deletion.
+      result.add(item);
+    }
   }
   return result;
 }
