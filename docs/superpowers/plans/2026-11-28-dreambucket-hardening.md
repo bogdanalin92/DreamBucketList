@@ -41,6 +41,21 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Phase A — Hotfixes (branch `fix/critical-hotfixes`)
 
+### Task 0.5 [URGENT / BREAKING]: Remove `READ_MEDIA_IMAGES` & `READ_EXTERNAL_STORAGE` (Google Play Policy Blocker, #19)
+
+> **Status:** `URGENT / BREAKING` (promoted from Task 17 Step 2 on 2026-12-01 after Play Console flagged `App content → Photo and video permissions` with an outdated Imgur justification).
+> **Detailed Plan:** `docs/superpowers/plans/2026-12-01-remove-read-media-images.md`
+
+**Files:**
+- Modify: `android/app/src/main/AndroidManifest.xml:2-4`, `lib/utils/image_picker_helper.dart:5, 10-66, 171-191`, `pubspec.yaml` (version bump + optionally drop now-unused `device_info_plus`)
+
+- [ ] **Step 1:** Remove `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from `android/app/src/main/AndroidManifest.xml` (keep `CAMERA`; optionally add `tools:node="remove"` for `READ_MEDIA_IMAGES`).
+- [ ] **Step 2:** Remove `_requestPhotoPermission` (`Permission.photos` / `Permission.storage`) and `device_info_plus` import from `lib/utils/image_picker_helper.dart` so gallery picks go directly to `ImagePicker` (Android Photo Picker — zero storage/media permissions required). Keep `_requestCameraPermission` for camera capture.
+- [ ] **Step 3:** Optionally remove `device_info_plus` from `pubspec.yaml` (confirm zero remaining references).
+- [ ] **Step 4:** Run `dart format`, `flutter analyze`, `flutter test`, bump version (`1.0.1+10`), rebuild `.aab`, and verify merged release manifest has zero `READ_MEDIA_*` / `READ_EXTERNAL_STORAGE` entries and all `.so` files stay 16 KB aligned.
+- [ ] **Step 5:** Manual test on Android 13+ (gallery pick works without media permission prompt; camera still prompts cleanly). Commit `fix(privacy): remove READ_MEDIA_IMAGES and use Android Photo Picker`.
+- [ ] **Step 6 (owner):** Upload `1.0.1+10` to every active Play Console track (superseding any active bundle `<= 9`) and clear the `App content → Photo and video permissions` declaration.
+
 ### Task 1: Remove ads from the shared view (fixes crash #3, decision 6)
 
 **Files:**
@@ -344,7 +359,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Delete: empty files `lib/screens/privacy_policy_screen.dart`, `initial_consent_screen.dart`, `privacy_consent_screen.dart`, `settings_screen.dart`, `lib/models/privacy_settings.dart`, `lib/services/privacy_settings_service.dart`, `lib/services/data_sharing_service.dart` (verify each is empty and unreferenced first)
 
 - [ ] **Step 1:** Remove the Analytics and Third-Party Sharing switches and `canShareWithThirdParties`/`canCollectAnalytics` (never read). Replace copy with facts: data stored on device in app storage (not encrypted); account items backed up to Google Firebase; shared items visible to anyone with your share code; ads by Google AdMob with your consent choice. Add tiles "Privacy policy" (opens `privacyPolicyUrl` via `url_launcher`, external browser mode) and "Ad privacy choices" (Task 14).
-- [ ] **Step 2:** Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
+- [ ] **Step 2:** *(Promoted to **Task 0.5 [URGENT / BREAKING]** in Phase A — see `docs/superpowers/plans/2026-12-01-remove-read-media-images.md`.)* Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
 - [ ] **Step 3:** Link the privacy policy from `lib/screens/signup_screen.dart` ("By creating an account you agree to the Privacy Policy").
 - [ ] **Step 4:** `flutter analyze` and `flutter test` green; manual gallery pick on Android 13+ works without a permission prompt.
 - [ ] **Step 5:** Commit `fix(privacy): truthful privacy screen, policy link, drop media permission`.
