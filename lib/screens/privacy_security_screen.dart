@@ -6,7 +6,7 @@ import '../constants/app_links.dart';
 import '../services/ad_service.dart';
 
 const privacyScreenSummary =
-    'Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos. Ads are provided by Google AdMob based on your consent choice.';
+    'Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos if you allow cloud photos in your profile. Ads are provided by Google AdMob based on your consent choice.';
 
 /// Opens the privacy policy in the external browser; never throws.
 /// [launcher] is injectable for tests.
