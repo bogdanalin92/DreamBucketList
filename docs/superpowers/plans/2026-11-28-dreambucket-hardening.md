@@ -17,7 +17,7 @@
 - Firestore collection names stay `bucket_list_items` and `users`. Existing document fields keep their names and types (`userId`, `item`, `price`, `details`, `complete`, `shareable`, `image`, `isDeleted`, `lastModified`, `timestamp`, `tags`). New collection: `item_images`.
 - Local storage key stays `bucket_list_items`; the new schema-version key is `storage_schema_version` (int, current = 2).
 - New dependencies allowed: `in_app_purchase` (Task 18), `url_launcher` (Task 17), `uuid` and `http` declared explicitly if still imported (Task 20); dev-only `fake_cloud_firestore`, `firebase_auth_mocks` (Task 6+). Nothing else.
-- Every task ends with: `dart format --set-exit-if-changed lib test` clean, `flutter analyze` with zero issues, `flutter test` green. **The dev machine has no Flutter SDK** — install Flutter stable (≥ 3.29, matching Dart ^3.7) before Task 1, or run these in CI after Task 11.
+- Every task ends with: `dart format --set-exit-if-changed lib test` clean, `flutter analyze` with zero issues, `flutter test` green. *(Status 2026-12-01: Flutter 3.50.1 is installed locally and `.github/workflows/ci.yml` runs these checks on PRs with `--no-fatal-infos` until legacy lint infos are cleaned up.)*
 - One branch per phase (A–F), small commits per task, conventional-commit messages.
 - Owner-supplied values (do not invent): privacy-policy URL, Play Billing product IDs' prices, AdMob privacy message configured in AdMob console.
 
@@ -31,13 +31,13 @@
 
 ---
 
-## Prerequisite — Task 0: Land the dacik2k work (owner)
+## Prerequisite — Task 0: Land the dacik2k work (owner) — **DONE (`c5ea816`, `9cbae6c`)**
 
 Production already runs rules for an `item_images` collection written by a `CloudImageService` that exists only as **uncommitted code on the other PC (dacik2k)**. Before any task below:
 
-- [ ] On dacik2k: `git checkout -b feat/cloud-images && git add -A && git commit -m "feat(images): cloud image service (from dacik2k)" && git push -u origin feat/cloud-images` (check `git status` first so no `.env`, `google-services.json` or keystore is added).
-- [ ] Here: `git fetch && git switch main && git merge --no-ff origin/feat/cloud-images` (or open a PR), resolve conflicts, push.
-- [ ] Re-check this plan against that code: Task 12 must **reuse `CloudImageService` and the existing `item_images` document fields** (backward compatible with any docs already written) instead of creating `ImageStoreService`; keep the size cap, the `shareable` mirror field (add it to existing docs lazily on next write) and the owner-or-shareable read rule from Task 10. Update audit findings that the merged code already fixes.
+- [x] On dacik2k: `git checkout -b feat/cloud-images && git add -A && git commit -m "feat(images): cloud image service (from dacik2k)" && git push -u origin feat/cloud-images` (check `git status` first so no `.env`, `google-services.json` or keystore is added). *(Landed via PR #2 `c5ea816`.)*
+- [x] Here: `git fetch && git switch main && git merge --no-ff origin/feat/cloud-images` (or open a PR), resolve conflicts, push. *(Merged to `main` via PR #2 `83e6938`, PR #4 `b0bf6f4`, and PR #5 `9f329ed`.)*
+- [x] Re-check this plan against that code: Task 12 must **reuse `CloudImageService` and the existing `item_images` document fields** (backward compatible with any docs already written) instead of creating `ImageStoreService`; keep the size cap, the `shareable` mirror field (add it to existing docs lazily on next write) and the owner-or-shareable read rule from Task 10. Update audit findings that the merged code already fixes. *(Audited 2026-12-01; status notes added to Tasks 2, 10, 11, 12, 13, and 20 below.)*
 
 ## Phase A — Hotfixes (branch `fix/critical-hotfixes`)
 
@@ -52,7 +52,9 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 2:** Verify: `grep -n "Ad" lib/screens/shared_bucket_list_screen.dart` shows no ad widgets; `flutter analyze` clean.
 - [ ] **Step 3:** Commit `fix: remove ads from shared view, fixing ad placeholder crash`.
 
-### Task 2: Stop logging tokens, uids and raw errors (#22)
+### Task 2: Stop logging tokens, uids and raw errors (#22) — **PARTIAL (`c5ea816`)**
+
+> **Progress (2026-12-01):** App Check token previews and full UID logs were removed in `c5ea816` (`Token preview` / `substring(0, 20)` now have 0 matches in `lib/`). Remaining: enable `avoid_print`, replace the ~50 remaining `print(` calls in `lib/` with safe `debugPrint` logs, and scrub raw error payloads.
 
 **Files:**
 - Modify: `lib/main.dart:59-90`, `lib/services/app_check_service_impl.dart:80-110`, every `print(` in `lib/` (`grep -rn "print(" lib`)
@@ -202,7 +204,9 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Phase C — Server enforcement & CI (branch `feat/rules-ci`)
 
-### Task 10: Firestore rules, indexes, emulator tests (#7, #8, #9)
+### Task 10: Firestore rules, indexes, emulator tests (#7, #8, #9) — **PARTIAL (`b9f6fe2`, `fd5e929`, `9cbae6c`)**
+
+> **Progress (2026-12-01):** Decision 11 is implemented — `firestore.rules` blocks non-owner `list` on `bucket_list_items`, checks `isSharedItem(itemId)` via `get()` on `item_images`, and adds `shares/{ownerUid}` (`itemIds <= 500`); the Flutter app and `test/shared_items_test.dart` now load shared dreams by ID from `shares/{ownerUid}`. Remaining: add non-anonymous write checks, `isDeleted == false` on shared `get`, `validItem()` field/length validation, and the 700 KB image size cap in `firestore.rules`; delete stale `firebase-rules.json`; add the `firebase-tests/` emulator test suite.
 
 **Files:**
 - Create: `firebase.json` (restore from `git show 4d9bea5^:firebase.json` and add `"emulators": {"firestore": {"port": 8080}}`), `firebase-tests/package.json`, `firebase-tests/rules.test.ts`
@@ -233,7 +237,9 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 4:** Re-run → PASS.
 - [ ] **Step 5:** Commit `feat(firestore): enforce ownership, sharing and field validation in rules`. **Do not deploy** — the owner deploys after review (`npx firebase-tools deploy --only firestore`), and must deploy rules only together with the app release of Phase B (old clients write `lastModified` via server time, which still passes).
 
-### Task 11: GitHub Actions CI
+### Task 11: GitHub Actions CI — **PARTIAL (`5c34adc`, PR #3)**
+
+> **Progress (2026-12-01):** `.github/workflows/ci.yml` is live and runs the **flutter** job (`pub get`, `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --no-fatal-infos`, `flutter test`). Remaining: add the **rules** emulator job once Task 10's `firebase-tests/` suite lands, and drop `--no-fatal-infos` after legacy analyzer infos are cleaned up.
 
 **Files:**
 - Create: `.github/workflows/ci.yml`
@@ -246,7 +252,9 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Phase D — Images in Firestore (branch `feat/firestore-images`)
 
-### Task 12: Firestore image store
+### Task 12: Firestore image store — **MOSTLY DONE (`c5ea816`)**
+
+> **Progress (2026-12-01):** Implemented as `CloudImageService` (`lib/services/cloud_image_service.dart`, marker `firestore-image:<itemId>/<version>`, wired into `SyncService` and `UniversalImage`, with `test/cloud_image_service_test.dart`). Remaining vs. spec: lower `maxBytes` from `900 KB` to `700 KB` (`716800`) to align with Task 10 rules, remove the legacy `PreferencesService.getPhotoConsent()` gate (if replacing it with the Phase B backup consent), delete item + image in a single `WriteBatch`, show the oversize-photo snackbar in UI, and add `fake_cloud_firestore` upload/download tests.
 
 **Files:**
 - Create: `lib/services/image_store_service.dart`
@@ -275,15 +283,15 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 5:** Wire into sync and `UniversalImage`; on `tooLarge`, the item still syncs without an image ref and the UI shows a snackbar "Photo is too large to back up; it stays on this device."
 - [ ] **Step 6:** Commit `feat(images): store compressed item photos in Firestore`.
 
-### Task 13: Remove Imgur (#14, #25)
+### Task 13: Remove Imgur (#14, #25) — **DONE (code, `c5ea816`)**
 
 **Files:**
 - Delete: `lib/utils/image_upload.dart`
 - Modify: `lib/services/local_image_service.dart:70-154`, `lib/utils/image_picker_helper.dart:170-280`, `lib/screens/shared_bucket_list_screen.dart:213-233` (remove `_prepareItemForSharing` / `convertLocalToNetworkImage`), `lib/addBucket.dart:244-265`, `lib/viewItem.dart:225-240`, `lib/screens/profile_screen.dart:185-220` (photo-storage consent section), `lib/models/user_model.dart` (leave the consent field readable for backward compatibility; stop writing/using it)
 
-- [ ] **Step 1:** Remove every `ImageUploader` call and the Imgur consent gate; photos attach locally for every user, and upload happens only through Task 12's sync path.
-- [ ] **Step 2:** `grep -rn "imgur\|ImageUploader" lib` → no matches; `flutter test` green.
-- [ ] **Step 3:** Commit `refactor(images): remove Imgur upload and its consent gate`.
+- [x] **Step 1:** Remove every `ImageUploader` call and the Imgur consent gate; photos attach locally for every user, and upload happens only through Task 12's sync path. *(`lib/utils/image_upload.dart` deleted in `c5ea816`; note `PreferencesService.getPhotoConsent()` still gates Firestore cloud photos if you want to keep or drop it during Task 12/Phase B.)*
+- [x] **Step 2:** `grep -rn "imgur\|ImageUploader" lib` → no matches; `flutter test` green. *(Verified 2026-12-01: 0 matches, 14/14 tests passing.)*
+- [x] **Step 3:** Commit `refactor(images): remove Imgur upload and its consent gate`. *(Landed in `c5ea816`.)*
 - [ ] **Step 4 (owner):** Revoke the Imgur client in the Imgur dashboard — the secret remains in git history.
 
 ---
@@ -376,7 +384,9 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 5:** Scanner: on resume call `controller.start()` on the existing controller instead of creating a new one. `qr_scanner_util.dart`: make the ML Kit scanner an instance owned by the screen (created in `initState`, closed in `dispose`), not a closed `static final`.
 - [ ] **Step 6:** Commit `fix(qr): validate share codes and fix scanner lifecycle`.
 
-### Task 20: Remove dead weight and secrets from the build (#13, #33, #34, #35, #37, #38)
+### Task 20: Remove dead weight and secrets from the build (#13, #33, #34, #35, #37, #38) — **PARTIAL (`c5ea816`, `f8654a0`)**
+
+> **Progress (2026-12-01):** Release signing moved out of Gradle into gitignored `android/key.properties` and documented in `README.md` (`c5ea816`); Android Gradle toolchain upgraded for Flutter 3.50.1 (`f8654a0`) and 16 KB page-size support verified (`mobile_scanner ^7.5.0`, `1.0.1+9`). Remaining: drop `play-services-ads:20.4.0`, the 5 `text-recognition*` lines, and `google_mlkit_text_recognition`; delete dead files (`NativeAdFactoryImplementation.java`, `selected`, `loader_demo_screen.dart`, `loader_demo.dart`); simplify App Check startup loop; fix email validator + add `email_validation_test.dart`; add `RELEASE_NOTES` for the release.
 
 **Files:**
 - Modify: `android/app/build.gradle.kts` (drop `play-services-ads:20.4.0` and the 5 `text-recognition*` lines; signing reads `android/key.properties`), `pubspec.yaml` (drop `google_mlkit_text_recognition`; declare `uuid` and `http` if still imported), `.gitignore` (`android/key.properties`), `lib/services/app_check_service_impl.dart:80-103` + `lib/main.dart` (activate App Check once, no forced refresh loop before `runApp`), `lib/services/auth_service_impl.dart:128-145` (email check: `^[^@\s]+@[^@\s]+\.[^@\s]+$`, Firebase is the real validator)
@@ -393,7 +403,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Release checklist (owner)
 
-1. Bump `version:` in `pubspec.yaml`.
+1. Bump `version:` in `pubspec.yaml`. *(Done for `1.0.1+9` interim release; bump again for Phase B/E.)*
 2. Deploy rules + index (`npx firebase-tools deploy --only firestore`) on the same day the Phase B build reaches users. Blocking `list` on shared items breaks the shared-list screen in old app versions, so roll out the new rules only after most users have updated (check Play Console version stats), and let the new app write `shares/{uid}` first.
 3. AdMob GDPR message published; Play Console Data safety updated (cloud backup, photos, account deletion, ads); privacy policy page live.
 4. Internal-track test: upgrade from v1.0.0+7 with existing anonymous and account data (Review Focus 1), offline edit on two devices (2), sign-out offline (3).
