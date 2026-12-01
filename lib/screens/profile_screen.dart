@@ -177,7 +177,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           leading: const Icon(Icons.photo_library_outlined),
           title: const Text('Photo Cloud Storage'),
           subtitle: const Text(
-            'Photos are stored on Imgur\'s servers',
+            'Photos of shared dreams are stored in the app\'s cloud database',
             style: TextStyle(fontSize: 12),
           ),
           trailing: Switch(
@@ -189,7 +189,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Text(
-              'Photo upload is disabled. Enable to allow storing photos on Imgur\'s servers when adding images to your bucket list items.',
+              'Photos stay on this device. Enable to include photos when you share a dream.',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.error,
                 fontSize: 12,
@@ -212,7 +212,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             (context) => AlertDialog(
               title: const Text('Photo Cloud Storage Consent'),
               content: const Text(
-                'By enabling photo storage, you agree that any photos you upload will be stored on Imgur\'s servers. This allows us to efficiently store and display images in your bucket list items. Your photos will be publicly accessible via their direct URLs, but will not be searchable or linked to your identity.\n\nYou can disable this feature at any time, but previously uploaded photos will remain on Imgur\'s servers.',
+                'By enabling photo storage, photos of dreams you mark as shareable are stored in the app\'s cloud database (Firebase) so people you share with can see them. Signed-in app users can view them; they are not public web links.\n\nPhotos of private dreams always stay on this device. Making a dream private or deleting it removes its photo from the cloud.',
               ),
               actions: [
                 TextButton(

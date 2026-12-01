@@ -11,7 +11,6 @@ import 'viewmodels/bucket_list_view_model.dart';
 import 'mainScreen.dart';
 import 'utils/image_picker_helper.dart';
 import 'widgets/universal_image.dart';
-import 'services/local_image_service.dart';
 import 'constants/tag_constants.dart'; // Import tag constants
 
 class AddBucketListScreen extends StatefulWidget {
@@ -31,7 +30,6 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
   bool _isShareable = false;
   bool _isSubmitting = false;
   bool _isUploadingImage = false;
-  final LocalImageService _localImageService = LocalImageService();
 
   // List to store selected tags
   final List<String> _selectedTags = [];
@@ -103,7 +101,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     });
 
     try {
-      final imagePath = await ImagePickerHelper.pickAndUploadImage(context);
+      final imagePath = await ImagePickerHelper.pickImage(context);
       if (imagePath != null) {
         setState(() {
           _imageUrlController.text = imagePath;
@@ -113,117 +111,6 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
       // Reset uploading state
       setState(() {
         _isUploadingImage = false;
-      });
-    }
-  }
-
-  // Handle toggling shareability state and image storage management
-  Future<void> _handleShareableToggle(bool value) async {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final bool isAnonymous = authProvider.isAnonymous;
-    final LocalImageService localImageService = LocalImageService();
-
-    // Only need special handling for anonymous users with images
-    if (isAnonymous && _imageUrlController.text.isNotEmpty) {
-      // Case 1: Making the item shareable and has a local image - need to upload to Imgur
-      if (value && localImageService.isLocalPath(_imageUrlController.text)) {
-        setState(() {
-          _isShareable = value;
-          _isUploadingImage = true;
-        });
-
-        try {
-          // Show upload progress
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Uploading image for sharing...')),
-          );
-
-          // Upload the local image to Imgur
-          final String networkUrl = await localImageService
-              .convertLocalToNetworkImage(_imageUrlController.text);
-
-          // Update the image URL
-          setState(() {
-            _imageUrlController.text = networkUrl;
-          });
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Error uploading image for sharing: ${e.toString()}',
-                ),
-                backgroundColor: Colors.red,
-              ),
-            );
-            // Revert the state if uploading fails
-            setState(() {
-              _isShareable = !value;
-            });
-          }
-        } finally {
-          setState(() {
-            _isUploadingImage = false;
-          });
-        }
-      }
-      // Case 2: Making the item non-shareable and has a network image - convert to local
-      else if (!value &&
-          !localImageService.isLocalPath(_imageUrlController.text)) {
-        setState(() {
-          _isShareable = value;
-          _isUploadingImage = true;
-        });
-
-        try {
-          // Show download progress
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Converting to local storage...')),
-          );
-
-          final String networkUrl = _imageUrlController.text;
-
-          // Download the image and store it locally
-          final String localPath = await localImageService
-              .convertNetworkToLocalImage(networkUrl);
-
-          // Delete the network image from Imgur
-          await localImageService.deleteNetworkImage(networkUrl);
-
-          // Update the image URL to local path
-          setState(() {
-            _imageUrlController.text = localPath;
-          });
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Error converting to local storage: ${e.toString()}',
-                ),
-                backgroundColor: Colors.red,
-              ),
-            );
-            // Revert the state if conversion fails
-            setState(() {
-              _isShareable = !value;
-            });
-          }
-        } finally {
-          setState(() {
-            _isUploadingImage = false;
-          });
-        }
-      } else {
-        // Simple case: No image conversion needed
-        setState(() {
-          _isShareable = value;
-        });
-      }
-    } else {
-      // Non-anonymous users or no image - just update the state
-      setState(() {
-        _isShareable = value;
       });
     }
   }
@@ -238,30 +125,11 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
         // Get the userId - we know it will exist since we always have at least anonymous auth
         final authProvider = context.read<AuthProvider>();
         final userId = authProvider.userId;
-        final bool isAnonymous = authProvider.isAnonymous;
 
-        String? imagePath =
+        final String? imagePath =
             _imageUrlController.text.trim().isEmpty
                 ? null
                 : _imageUrlController.text.trim();
-
-        // If the item is shareable and has a local image, we need to upload it to Imgur
-        if (_isShareable &&
-            imagePath != null &&
-            isAnonymous &&
-            _localImageService.isLocalPath(imagePath)) {
-          // Show upload progress
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Uploading image for sharing...')),
-            );
-          }
-
-          // Upload the local image to Imgur
-          imagePath = await _localImageService.convertLocalToNetworkImage(
-            imagePath,
-          );
-        }
 
         final item = BucketListItem(
           userId: userId,
@@ -586,8 +454,8 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                                 onPressed:
                                     _isUploadingImage
                                         ? null
-                                        : () => _handleShareableToggle(
-                                          !_isShareable,
+                                        : () => setState(
+                                          () => _isShareable = !_isShareable,
                                         ),
                                 icon: Icon(
                                   _isShareable
@@ -607,38 +475,10 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                                     builder:
                                         (context) => AlertDialog(
                                           title: const Text('Shareable Dream'),
-                                          content: Consumer<AuthProvider>(
-                                            builder: (
-                                              context,
-                                              authProvider,
-                                              _,
-                                            ) {
-                                              String content =
-                                                  'Allow sharing this dream through QR code with others.';
-                                              if (authProvider.isAnonymous &&
-                                                  _imageUrlController
-                                                      .text
-                                                      .isNotEmpty) {
-                                                if (_isShareable &&
-                                                    _localImageService
-                                                        .isLocalPath(
-                                                          _imageUrlController
-                                                              .text,
-                                                        )) {
-                                                  content +=
-                                                      '\n\nNote: Local image will be uploaded to Imgur when shared.';
-                                                } else if (!_isShareable &&
-                                                    !_localImageService
-                                                        .isLocalPath(
-                                                          _imageUrlController
-                                                              .text,
-                                                        )) {
-                                                  content +=
-                                                      '\n\nNote: Network image will be saved locally and removed from Imgur.';
-                                                }
-                                              }
-                                              return Text(content);
-                                            },
+                                          content: const Text(
+                                            'Allow sharing this dream through QR code with others.'
+                                            '\n\nIf photo cloud storage is enabled in your profile, '
+                                            'the photo is shared too.',
                                           ),
                                           actions: [
                                             TextButton(

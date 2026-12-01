@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/bucket_list_item.dart';
+import 'cloud_image_service.dart';
 import 'interfaces/local_storage_service_interface.dart';
 import 'interfaces/firebase_service_interface.dart';
 
@@ -122,6 +123,14 @@ class SyncService {
 
     if (item.userId.isEmpty) {
       throw Exception('Cannot update item without userId');
+    }
+
+    // A cloud-only image is deleted with the Firestore copy, so keep it on the
+    // device first. If that fails (e.g. offline) the update fails and nothing is lost.
+    if (!item.shareable && CloudImageService.isCloudImage(item.image)) {
+      item = item.copyWith(
+        image: await CloudImageService().saveLocally(item.image!),
+      );
     }
 
     // Get the existing item to check if shareable status changed
@@ -263,6 +272,11 @@ class SyncService {
           // Firebase item is newer or same age
           final syncedFirebaseItem = firebaseItem.copyWith(
             isSyncedWithFirebase: true,
+            // Keep this device's image file instead of the cloud marker.
+            image: CloudImageService.mergeImage(
+              localItem.image,
+              firebaseItem.image,
+            ),
           );
           itemsToUpdate.add(syncedFirebaseItem);
           await _localStorageService.updateBucketListItem(syncedFirebaseItem);

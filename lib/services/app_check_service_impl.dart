@@ -85,7 +85,6 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
             debugPrint(
               '✅ App Check token generated successfully (attempt ${i + 1})',
             );
-            debugPrint('Token preview: ${token.substring(0, 20)}...');
             break;
           } else {
             debugPrint('⚠️ App Check token is empty (attempt ${i + 1})');

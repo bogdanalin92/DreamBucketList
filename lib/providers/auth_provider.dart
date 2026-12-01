@@ -90,6 +90,17 @@ class AuthProvider extends ChangeNotifier {
     });
   }
 
+  /// Linking an anonymous account to email (or signing in as the same user)
+  /// keeps the same uid, so authStateChanges does not fire. Re-read the user.
+  Future<void> _refreshUser() async {
+    _user = _authService.currentUser;
+    if (_user != null && !_user!.isAnonymous) {
+      await _checkAdminStatus();
+    } else {
+      _isAdmin = false;
+    }
+  }
+
   Future<void> _checkAdminStatus() async {
     try {
       if (_user == null || _user!.isAnonymous) {
@@ -116,6 +127,7 @@ class AuthProvider extends ChangeNotifier {
       // Try to sign in - Firebase will throw an error if user doesn't exist
       try {
         await _authService.signInWithEmailPassword(email, password);
+        await _refreshUser();
       } on FirebaseAuthException catch (e) {
         if (e.code == 'user-not-found') {
           throw FirebaseAuthException(
@@ -145,6 +157,7 @@ class AuthProvider extends ChangeNotifier {
       // Try to create user - Firebase will throw an error if email is already in use
       try {
         await _authService.signUpWithEmailPassword(email, password);
+        await _refreshUser();
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
           throw FirebaseAuthException(
