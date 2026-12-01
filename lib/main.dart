@@ -65,7 +65,6 @@ void main() async {
     final token = await servicesFactory.appCheckService.getToken();
     if (token.isNotEmpty) {
       print('✅ App Check token generated successfully');
-      print('Token preview: ${token.substring(0, 20)}...');
     } else {
       print('⚠️ App Check token generation failed - using fallback');
     }
@@ -79,9 +78,7 @@ void main() async {
   try {
     final currentUser = servicesFactory.authService.currentUser;
     if (currentUser != null) {
-      print(
-        '✅ User authenticated: ${currentUser.uid} (Anonymous: ${currentUser.isAnonymous})',
-      );
+      print('✅ User authenticated (Anonymous: ${currentUser.isAnonymous})');
     } else {
       print('⚠️ No user authenticated - will sign in anonymously');
     }

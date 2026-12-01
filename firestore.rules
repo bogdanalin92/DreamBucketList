@@ -22,6 +22,11 @@ service cloud.firestore {
       // nobody can enumerate other users' shared items.
       allow get: if request.auth != null && resource.data.shareable == true;
     }
+    
+    // Photos of shared items (see CloudImageService). Only the owner writes;
+    // signed-in users can read so shared lists show their photos.
+    match /item_images/{itemId} {
+      allow read: if request.auth != null;
 
     // Photos of items. Only the owner writes or lists; others can fetch a
     // photo by ID only while its item is shared.
@@ -36,6 +41,12 @@ service cloud.firestore {
         request.auth.uid == request.resource.data.userId;
       allow delete: if request.auth != null &&
         (resource == null || request.auth.uid == resource.data.userId);
+    }
+
+    // Allow users to read shared bucket list items
+    match /bucket_list_items/{itemId} {
+      allow read: if request.auth != null && 
+        resource.data.shareable == true;
     }
   }
 }

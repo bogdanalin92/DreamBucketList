@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/bucket_list_item.dart';
+import 'cloud_image_service.dart';
 import 'interfaces/firebase_service_interface.dart';
+import 'local_image_service.dart';
 
 /// Implementation of the Firebase Service Interface
 ///
@@ -98,6 +100,18 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
     }
   }
 
+  /// Value for the Firestore `image` field: local files are uploaded and
+  /// replaced by a cloud image marker.
+  Future<String?> _cloudImage(BucketListItem item) async {
+    final image = item.image;
+    if (!LocalImageService().isLocalPath(image)) return image;
+    return CloudImageService().upload(
+      itemId: item.id,
+      userId: item.userId,
+      localPath: image!,
+    );
+  }
+
   @override
   Future<void> addBucketListItem(BucketListItem item) async {
     try {
@@ -106,6 +120,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         throw Exception('User is not authenticated');
       }
 
+      final image = await _cloudImage(item);
       await _firestore.collection(collectionName).doc(item.id).set({
         'userId': item.userId,
         'item': item.item,
@@ -113,7 +128,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         'details': item.details,
         'complete': item.complete,
         'shareable': item.shareable,
-        'image': item.image,
+        'image': image,
         'isDeleted': false,
         'lastModified': FieldValue.serverTimestamp(),
         'timestamp': FieldValue.serverTimestamp(),
@@ -134,6 +149,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
 
     final docRef = _firestore.collection(collectionName).doc(item.id);
     try {
+      final image = await _cloudImage(item);
       // Use a transaction to ensure atomic update
       await _firestore.runTransaction((transaction) async {
         transaction.set(docRef, {
@@ -143,7 +159,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           'details': item.details,
           'complete': item.complete,
           'shareable': item.shareable,
-          'image': item.image,
+          'image': image,
           'isDeleted': false,
           'lastModified': FieldValue.serverTimestamp(),
           'timestamp': FieldValue.serverTimestamp(),
@@ -162,6 +178,13 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       if (!isAuthenticated) {
         print('Cannot delete item: User is not authenticated');
         throw Exception('User is not authenticated');
+      }
+
+      // Best effort: a leftover image must not block deleting the item.
+      try {
+        await CloudImageService().delete(id);
+      } catch (e) {
+        print('Error deleting item image: $e');
       }
 
       // First check if the document exists

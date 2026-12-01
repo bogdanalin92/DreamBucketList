@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import '../services/preferences_service.dart';
 import '../services/local_image_service.dart';
-import '../providers/auth_provider.dart';
-import 'package:provider/provider.dart';
-import 'image_upload.dart';
 
 class ImagePickerHelper {
   /// Checks and requests permission to access photos
@@ -161,50 +157,11 @@ class ImagePickerHelper {
     );
   }
 
-  /// Picks an image from gallery or camera and either:
-  /// - For anonymous users: stores it locally
-  /// - For authenticated users: uploads it to Imgur
-  /// Returns the path/URL of the image
-  static Future<String?> pickAndUploadImage(BuildContext context) async {
+  /// Picks an image from gallery or camera and stores it on the device.
+  /// Images of shareable items are uploaded later during sync (see
+  /// CloudImageService). Returns the local path of the image.
+  static Future<String?> pickImage(BuildContext context) async {
     try {
-      // Get the auth state to determine if the user is anonymous
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final bool isAnonymous = authProvider.isAnonymous;
-
-      // Anonymous users don't need photo consent for local storage
-      if (!isAnonymous) {
-        // First check if photo consent is given for Imgur upload
-        final preferencesService = await PreferencesService.getInstance();
-        if (!preferencesService.getPhotoConsent()) {
-          if (context.mounted) {
-            showDialog(
-              context: context,
-              builder:
-                  (context) => AlertDialog(
-                    title: const Text('Photo Storage Disabled'),
-                    content: const Text(
-                      'Photo upload is currently disabled. To upload photos, please enable photo storage in your profile settings and accept the terms for storing photos on Imgur\'s servers.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel'),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pushNamed(context, '/profile');
-                        },
-                        child: const Text('Go to Settings'),
-                      ),
-                    ],
-                  ),
-            );
-          }
-          return null;
-        }
-      }
-
       // Show dialog to choose image source
       final imageSource = await _showImageSourceDialog(context);
       if (imageSource == null) {
@@ -237,9 +194,10 @@ class ImagePickerHelper {
       final ImagePicker picker = ImagePicker();
       final XFile? pickedFile = await picker.pickImage(
         source: imageSource,
-        imageQuality: 85,
-        maxWidth: 1200, // Reduced from 1920 for better compatibility
-        maxHeight: 1200, // Reduced from 1080 for better compatibility
+        // Small enough to fit a Firestore document when the item is shared
+        imageQuality: 70,
+        maxWidth: 1024,
+        maxHeight: 1024,
       );
 
       if (pickedFile == null) {
@@ -265,22 +223,9 @@ class ImagePickerHelper {
           throw Exception('Selected image file is empty');
         }
 
-        String result;
-
-        // For anonymous users, save locally; for authenticated users, upload to Imgur
-        if (isAnonymous) {
-          // Save locally
-          final LocalImageService localImageService = LocalImageService();
-          result = await localImageService.saveLocalImage(imageFile);
-        } else {
-          // Upload to Imgur
-          final String imageUrl =
-              await ImageUploader.uploadImage(imageFile) ?? "";
-          if (imageUrl.isEmpty) {
-            throw Exception('Image upload failed');
-          }
-          result = imageUrl;
-        }
+        final String result = await LocalImageService().saveLocalImage(
+          imageFile,
+        );
 
         // Dismiss the loading dialog
         if (context.mounted) {

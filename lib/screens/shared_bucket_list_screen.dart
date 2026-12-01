@@ -9,7 +9,6 @@ import 'package:bucketlist/utils/qr_scanner_util.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
 import 'package:bucketlist/widgets/native_ad_item_widget.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
-import 'package:bucketlist/services/local_image_service.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -208,27 +207,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     } catch (e) {
       return userId;
     }
-  }
-
-  // Method to handle converting local images to network URLs when sharing items
-  Future<BucketListItem> _prepareItemForSharing(BucketListItem item) async {
-    final LocalImageService _localImageService = LocalImageService();
-
-    if (item.image != null && _localImageService.isLocalPath(item.image!)) {
-      try {
-        // Upload local image to Imgur
-        final networkUrl = await _localImageService.convertLocalToNetworkImage(
-          item.image!,
-        );
-        // Return a copy of the item with the network URL
-        return item.copyWith(image: networkUrl);
-      } catch (e) {
-        // Log the error and continue with the original item
-        debugPrint('Error uploading image for sharing: $e');
-        return item;
-      }
-    }
-    return item;
   }
 
   Widget _buildBucketListContent() {

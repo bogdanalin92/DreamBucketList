@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../services/cloud_image_service.dart';
 
 /// A widget that displays an image from either a network URL, local file path, or asset path.
 ///
@@ -52,11 +53,29 @@ class UniversalImage extends StatelessWidget {
   Widget _buildImage() {
     if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
       return _buildNetworkImage();
+    } else if (CloudImageService.isCloudImage(imagePath)) {
+      return _buildCloudImage();
     } else if (imagePath.startsWith('assets/')) {
       return _buildAssetImage();
     } else {
-      return _buildFileImage();
+      return _buildFileImage(imagePath);
     }
+  }
+
+  /// Shared images stored in Firestore, cached on the device after first load.
+  Widget _buildCloudImage() {
+    return FutureBuilder<File>(
+      future: CloudImageService().resolve(imagePath),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return errorWidget ?? const Icon(Icons.error);
+        }
+        if (!snapshot.hasData) {
+          return placeholder ?? const SizedBox.shrink();
+        }
+        return _buildFileImage(snapshot.data!.path);
+      },
+    );
   }
 
   Widget _buildNetworkImage() {
@@ -79,10 +98,10 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildFileImage() {
+  Widget _buildFileImage(String path) {
     return FutureBuilder<bool>(
       // Check if file exists first to avoid exceptions
-      future: File(imagePath).exists(),
+      future: File(path).exists(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return placeholder ?? const SizedBox.shrink();
@@ -100,7 +119,7 @@ class UniversalImage extends StatelessWidget {
                   : memoryCacheHeight;
 
           return Image.file(
-            File(imagePath),
+            File(path),
             fit: fit,
             width: width,
             height: height,

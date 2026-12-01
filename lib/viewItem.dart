@@ -8,7 +8,6 @@ import 'widgets/medium_rectangle_ad_widget.dart';
 import 'widgets/universal_image.dart';
 import 'widgets/custom_text_form_field.dart';
 import 'widgets/optimized_filter_chip.dart';
-import 'services/local_image_service.dart';
 import 'providers/auth_provider.dart';
 import 'constants/tag_constants.dart'; // Import tag constants
 
@@ -155,7 +154,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     });
 
     try {
-      final imageUrl = await ImagePickerHelper.pickAndUploadImage(context);
+      final imageUrl = await ImagePickerHelper.pickImage(context);
 
       if (imageUrl != null) {
         setState(() {
@@ -175,8 +174,6 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     FocusScope.of(context).unfocus();
 
     final viewModel = context.read<BucketListViewModel>();
-    final localImageService = LocalImageService();
-    final authProvider = context.read<AuthProvider>();
 
     // Show immediate feedback
     ScaffoldMessenger.of(context).showSnackBar(
@@ -186,56 +183,9 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
       ),
     );
 
-    // Handle image conversion for shareable items before submitting
-    String? imageUrl =
+    // Images of shareable items are uploaded during sync.
+    final String? imageUrl =
         imageController.text.isEmpty ? null : imageController.text;
-
-    try {
-      // Case 1: Making the item shareable and it has a local image
-      if (isShareable &&
-          imageUrl != null &&
-          localImageService.isLocalPath(imageUrl)) {
-        // Show upload progress
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Uploading image for sharing...')),
-        );
-
-        // Upload the local image to Imgur
-        imageUrl = await localImageService.convertLocalToNetworkImage(imageUrl);
-      }
-      // Case 2: Making the item non-shareable and it has a network image
-      else if (!isShareable &&
-          imageUrl != null &&
-          !localImageService.isLocalPath(imageUrl) &&
-          authProvider.isAnonymous) {
-        // Show download progress
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Converting to local storage...')),
-        );
-
-        final String networkUrl = imageUrl;
-
-        // Download the image and store it locally
-        final String localPath = await localImageService
-            .convertNetworkToLocalImage(networkUrl);
-
-        // Delete the network image from Imgur
-        await localImageService.deleteNetworkImage(networkUrl);
-
-        // Update the image URL to local path
-        imageUrl = localPath;
-      }
-    } catch (e) {
-      // If there's an error with image conversion, show it but continue with save
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error processing image: ${e.toString()}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    }
 
     final updatedItem = widget.bucketlistitem.copyWith(
       item: itemController.text,

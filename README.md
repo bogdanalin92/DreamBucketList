@@ -46,6 +46,23 @@ DreamBucket is a beautifully designed mobile application that helps you track an
 - Optimized for performance with lazy loading and caching
 - QR code generation and scanning capabilities
 
+## ⚙️ Local Setup
+
+Secrets are not committed. Create these files locally (both are gitignored):
+
+- `.env` in the project root: the Firebase values read by `lib/firebase_options.dart`.
+- Photos of shareable items are stored in the Firestore `item_images` collection (free Spark plan, no extra keys); deploy `firestore.rules` so that collection is protected.
+- `android/key.properties` for release signing:
+
+  ```properties
+  storeFile=keystore/release-keystore.jks
+  storePassword=<store password>
+  keyAlias=upload
+  keyPassword=<key password>
+  ```
+
+  `storeFile` is relative to `android/app/`.
+
 ## 🔒 Privacy & Security
 
 DreamBucket takes your privacy seriously. Users have complete control over which bucket list items are stored locally vs. synchronized to the cloud. The app includes privacy consent screens and settings to manage your data.
