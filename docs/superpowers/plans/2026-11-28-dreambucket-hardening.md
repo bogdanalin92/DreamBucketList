@@ -6,7 +6,9 @@
 
 **Architecture:** Keep the existing Provider → ViewModel → SyncService → (LocalStorageService, FirebaseServiceImpl) layering. Local storage stays the source of truth; Firestore is a **one-way, per-item backup** (ADR 0001, `GLOSSARY.md`) planned by one pure function (`reconcile`), plus a separate Restore at sign-in. Device-only items carry a persisted, user-switchable `localOnly` flag, have no owner (`userId: 'local'`), and only an explicit `removeFromBackup` flag deletes a cloud copy (spec decisions 10–13). Firestore rules become the security boundary and are tested on the emulator in CI.
 
-**Tech Stack:** Flutter (Dart ^3.7), provider, shared_preferences, cloud_firestore 5, firebase_auth 5, google_mobile_ads 5 (includes UMP), image_picker, in_app_purchase (new, Task 18 only), Node 20 + `@firebase/rules-unit-testing` + `vitest` for rules tests.
+**Execution order:** Milestone 1 (release 1.0.1+10) first, then Phases B–F for the following release. Tasks that Milestone 1 covers are marked in place.
+
+**Tech Stack:** Flutter (Dart ^3.7), provider, shared_preferences, cloud_firestore 5, firebase_auth 5, google_mobile_ads 9 (includes UMP), image_picker, in_app_purchase (new, Task 18 only), Node 20 + `@firebase/rules-unit-testing` + `vitest` for rules tests.
 
 **Spec:** `docs/superpowers/specs/2026-11-28-dreambucket-hardening-design.md` (decisions), plus the audit table in the 2026-11-28 session (finding numbers `#N` below refer to it).
 
@@ -31,6 +33,205 @@
 
 ---
 
+## Milestone 1 — Store-ready release 1.0.1+10 (execute first; branch `release/1.0.1-10`)
+
+Merged 2026-12-01 from `2026-12-01-store-ready-release.md` and `2026-12-01-remove-read-media-images.md` (both deleted). Owner decisions 2026-12-01: scope = store-ready only; production track = `1.0.0+7`; public pages on **Firebase Hosting** (`https://bucketlist-dreams.web.app`); publisher **hcmmedia** (Bucharest, Romania) with a dedicated support email the owner will create.
+
+**Goal:** a functional, Play-deployable Android release that clears the Play policy blockers and the crash/data-loss bugs, **without** Phase B. It keeps the current "shareable controls upload" sync and doesn't change `firestore.rules`. The live rules (get-by-ID sharing via `shares/{uid}`) are already deployed, so 1.0.0+7 clients see empty shared lists until this ships.
+
+**Milestone constraints** (in addition to the Global Constraints above; where they conflict, these win for R-tasks):
+- Version `1.0.1+10` (above every uploaded build; `+9` may sit on a testing track).
+- Dependencies: add `url_launcher` and dev-only `fake_cloud_firestore`; remove `device_info_plus`. Nothing else.
+- Each R-task ends with `dart format --output=none --set-exit-if-changed lib test` clean, `flutter analyze --no-fatal-infos` with 0 errors/warnings, `flutter test` green.
+- One commit per R-task; merge to `main` by PR with CI green.
+- Owner-supplied values, never invented: support email (`TODO_OWNER_SUPPORT_EMAIL`), AdMob GDPR message. The release gate (R9) fails while any `TODO_OWNER` remains.
+
+**Milestone Review Focus:**
+1. **Account deletion with cloud photos (`firestore-image:` markers).** Every photo stays visible on the device afterwards. → R6 `deletion keeps cloud photos as local files`.
+2. **After account deletion, the new anonymous session holds items with the old uid.** They're unshared, not marked synced, and never re-uploaded under the dead uid. → R6 `detachAllItems rewrites owner and unshares`.
+3. **A viewer opens the list of an owner still on 1.0.0+7 (no `shares/{uid}`), or Firestore denies the read.** A clear message, never an endless spinner or a raw uid. → R2 `shared empty state explains outdated owner app`.
+4. **Ad consent declined, or the form fails offline.** The app starts and works with no ads; ads appear later once consent allows. → R5 `ads stay disabled when consent cannot request ads`.
+5. **An item added while the list is still loading.** It's saved, never silently dropped. → R4 `concurrent add and update both reach sync service`, `concurrent saves are not lost`.
+
+### Task R1: Remove photo/storage permissions (was Task 0.5, Play blocker #19)
+
+Play's Photo and Video Permissions policy forbids `READ_MEDIA_IMAGES` for occasional photo picks, and the Play Console declaration still cites Imgur. Removing the manifest entries **without** removing the runtime `Permission.photos`/`Permission.storage` check breaks gallery picks (the request always returns denied), so both change together. Verified 2026-12-01: both permissions come only from `android/app/src/main/AndroidManifest.xml:2-4` (no plugin injects them); `lib/utils/image_picker_helper.dart` is the only file requesting them and the only importer of `device_info_plus`; `image_picker_android 0.8.12+23` uses the Android Photo Picker and needs no storage permission.
+
+**Files:**
+- Modify: `android/app/src/main/AndroidManifest.xml:2-4`, `lib/utils/image_picker_helper.dart` (line 5 import, `_requestPhotoPermission` at 10-66, `pickImage` at 171-191), `pubspec.yaml`
+
+- [ ] **Step 1:** Delete the `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) and `READ_MEDIA_IMAGES` lines. Add `xmlns:tools="http://schemas.android.com/tools"` to `<manifest>` and `<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />`. Keep `CAMERA` (QR scanner and camera capture).
+- [ ] **Step 2:** Delete `_requestPhotoPermission` and the `device_info_plus` import. In `pickImage`, `ImageSource.gallery` calls `ImagePicker().pickImage(source: ImageSource.gallery, ...)` with no permission request; `ImageSource.camera` keeps `_requestCameraPermission` and its denied snackbar/settings dialog.
+- [ ] **Step 3:** `grep -rn "device_info_plus\|Permission.photos\|Permission.storage" lib test` → no matches; remove `device_info_plus` from `pubspec.yaml`; `flutter pub get`.
+- [ ] **Step 4:** Format/analyze/test green.
+- [ ] **Step 5:** Commit `fix(privacy): remove media permissions and use Android Photo Picker`.
+
+### Task R2: Shared view: no ads, honest empty and error states (was Task 1)
+
+**Files:**
+- Modify: `lib/screens/shared_bucket_list_screen.dart` (`:249-280` ad interleaving, `:449` `MediumRectangleAdWidget`, `:216-241` states)
+- Create: `lib/widgets/shared_empty_state.dart`
+- Test: `test/widgets/shared_empty_state_test.dart`
+
+**Interfaces:**
+- Produces: `class SharedEmptyState extends StatelessWidget { const SharedEmptyState({super.key, required this.isOwnList}); }`
+
+- [ ] **Step 1: Write failing widget tests:** `shared empty state explains outdated owner app`, with `isOwnList: false`, finds `Nothing shared yet. If your friend shared dreams, they may need to update DreamBucket.`; `own empty state explains how to share`, with `isOwnList: true`, finds `You haven't shared any dreams yet. Turn on Share on a dream to show it here.`. Neither shows a uid.
+- [ ] **Step 2:** Run `flutter test test/widgets/shared_empty_state_test.dart` → FAIL (file missing).
+- [ ] **Step 3:** Implement the widget (theme colours, centred, scrollable at large text scale). In the screen: delete the ad interleaving and both ad widgets, so `ListView.builder` iterates `items` directly; remove the `AdService`/ad-widget imports; replace `'No shared items found for user ID: …'` with `SharedEmptyState`. On `snapshot.hasError` show `Couldn't load shared dreams. Check your connection and try again.` with a Retry button; `permission-denied` gets the same text, never the raw error.
+- [ ] **Step 4:** Run → PASS; `grep -n "AdWidget\|AdService" lib/screens/shared_bucket_list_screen.dart` → no matches.
+- [ ] **Step 5:** Commit `fix(sharing): remove ads from shared view and explain empty lists`.
+
+### Task R3: Stop logging private data (Task 2, trimmed)
+
+- [ ] **Step 1:** List every log line that interpolates a value: `grep -rnE "print\(.*\\$" lib`.
+- [ ] **Step 2:** For each line containing a uid, email, item text, image path, token or raw error object: delete it, or log a fixed message plus `e.runtimeType` / Firebase `e.code`. Convert every touched `print` to `debugPrint`. (`avoid_print` enforcement stays in Task 2.)
+- [ ] **Step 3:** Re-check the Step 1 output: no remaining line leaks those values. Format/analyze/test green.
+- [ ] **Step 4:** Commit `fix: stop logging uids, emails, item content and raw errors`.
+
+### Task R4: Never drop a user write (= Task 3)
+
+Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/bucket_list_view_model_test.dart` → `concurrent add and update both reach sync service`; `test/local_storage_service_test.dart` → `concurrent saves are not lost` (20 unawaited saves → 20 stored).
+
+**Interfaces:**
+- Produces: every write in `LocalStorageService` runs through a private `Future<void> _enqueue(Future<void> Function() op)` chain. Errors are rethrown to that caller and don't break the chain. R6 relies on it.
+
+### Task R5: UMP consent before ads (= Task 14, adapted to google_mobile_ads 9)
+
+**Files:**
+- Modify: `lib/services/ad_service.dart`, `lib/main.dart:104-105` (stop awaiting `AdService.getInstance()`), `lib/mainScreen.dart:150`, `lib/widgets/list_tile_ad_widget.dart`, `medium_rectangle_ad_widget.dart`, `native_ad_widget.dart`, `native_ad_item_widget.dart`, `lib/screens/privacy_security_screen.dart`
+- Test: `test/services/ad_service_test.dart`
+
+**Interfaces:**
+- Produces in `ad_service.dart`:
+  ```dart
+  abstract class ConsentGateway {
+    Future<void> gatherConsent();          // requestConsentInfoUpdate + loadAndShowConsentFormIfRequired
+    Future<bool> canRequestAds();
+    Future<bool> privacyOptionsRequired();
+    Future<void> showPrivacyOptions();
+  }
+  class AdService {
+    AdService({ConsentGateway? consent, Future<void> Function()? initializeAds}); // defaults: UMP gateway, MobileAds.instance.initialize
+    ValueListenable<bool> get adsEnabled;  // false until consent allows and MobileAds is initialised
+    Future<void> initialize();             // idempotent; never throws
+    Future<bool> privacyOptionsRequired();
+    Future<void> showPrivacyOptions();
+  }
+  ```
+  Replace the `getInstance()` singleton. `main.dart` creates one `AdService()`, provides it with `Provider.value`, and calls `initialize()` from `WidgetsBinding.instance.addPostFrameCallback`, not awaited before `runApp`. Ad widgets wrap their content in `ValueListenableBuilder(valueListenable: adService.adsEnabled, ...)` and render `SizedBox.shrink()` while false. `mainScreen.dart` interleaves ads only while `adsEnabled.value` is true.
+
+- [ ] **Step 1: Write failing tests** (fake gateway): `ads stay disabled when consent cannot request ads` (`canRequestAds → false` ⇒ `adsEnabled.value == false`, `initializeAds` never called); `ads enable after consent` (`true` ⇒ enabled, `initializeAds` called once even when `initialize()` runs twice); `consent failure does not throw` (`gatherConsent` throws ⇒ `initialize()` completes, ads stay disabled).
+- [ ] **Step 2:** Run `flutter test test/services/ad_service_test.dart` → FAIL.
+- [ ] **Step 3:** Implement. Privacy screen: an "Ad privacy choices" tile, shown only when `privacyOptionsRequired()` is true, calls `showPrivacyOptions()`. In `kDebugMode` only, pass `ConsentDebugSettings(debugGeography: DebugGeography.debugGeographyEea)` so the form can be tested.
+- [ ] **Step 4:** Run → PASS; format/analyze/test green.
+- [ ] **Step 5:** Commit `feat(ads): gather UMP consent before loading ads`.
+
+### Task R6: In-app account deletion (= Task 16, adapted to pre-Phase-B data)
+
+**Files:**
+- Modify: `lib/services/interfaces/auth_service_interface.dart`, `lib/services/auth_service_impl.dart`, `lib/services/interfaces/local_storage_service_interface.dart`, `lib/services/local_storage_service.dart`, `lib/providers/auth_provider.dart`, `lib/screens/profile_screen.dart`, `pubspec.yaml` (dev: `fake_cloud_firestore`)
+- Create: `lib/services/account_deletion.dart`
+- Delete: `lib/services/auth_service.dart` (dead duplicate, 0 imports)
+- Test: `test/services/account_deletion_test.dart`, `test/local_storage_service_test.dart` (extend)
+
+**Interfaces:**
+- Consumes: R4's write queue; `CloudImageService.isCloudImage`, `CloudImageService().saveLocally(marker)`.
+- Produces:
+  ```dart
+  // account_deletion.dart
+  Future<List<BucketListItem>> localizeCloudImages(List<BucketListItem> items, Future<String> Function(String marker) saveLocally); // replaces firestore-image: markers with local paths; throws if any save fails
+  Future<void> deleteCloudData(FirebaseFirestore db, String uid); // bucket_list_items + item_images where userId == uid, shares/{uid}, users/{uid}; WriteBatch chunks of <= 400 ops
+  // LocalStorageServiceInterface
+  Future<void> detachAllItems({required String newUserId});      // every item: userId = newUserId, shareable = false, isSyncedWithFirebase = false
+  // AuthServiceInterface
+  Future<void> deleteAccount({required String password});
+  class AccountDeletionException implements Exception { final String code; } // 'wrong-password', 'requires-recent-login', 'network', 'unknown'
+  ```
+- `AuthProvider.deleteAccount({required String password})` runs in this order:
+  1. Reauthenticate with `EmailAuthProvider.credential`.
+  2. Run `localizeCloudImages` over all local items and save the result through the queue.
+  3. `deleteCloudData`, while still signed in as the owner (the rules check `auth.uid`).
+  4. `currentUser.delete()`.
+  5. `signInAnonymously()`.
+  6. `detachAllItems(newUserId: <new anonymous uid>)`.
+  7. Clear `UserProvider`.
+
+  A failure in steps 1–3 leaves the account and the data intact and surfaces the typed error.
+
+- [ ] **Step 1: Write failing tests:**
+  - `deleteCloudData removes only the user's docs across multiple batches`: a fake Firestore holds 450 own items, 2 foreign items, plus images, a shares doc and a users doc. Only the foreign docs remain afterwards.
+  - `detachAllItems rewrites owner and unshares`: 3 items, one of them shareable and synced. Afterwards every item has `userId == 'anon2'`, `shareable == false` and `isSyncedWithFirebase == false`, with ids, text and images unchanged.
+  - `deletion keeps cloud photos as local files`: `localizeCloudImages` with a fake `saveLocally` returning `/local/<id>.jpg`. Markers are replaced; `http(s)` and local paths are untouched. A throwing `saveLocally` makes it throw.
+- [ ] **Step 2:** Run → FAIL.
+- [ ] **Step 3:** Implement. Profile screen: a "Delete account" tile in `colorScheme.error`, shown to non-anonymous users only, opens a dialog with a password field and the text `This permanently deletes your account, your shared dreams and their photos from our servers. Your dreams stay on this phone.` Map `AccountDeletionException.code` to messages: `Wrong password.`, `Please sign in again, then retry.`, `No connection. Nothing was deleted.` Show progress while it runs.
+- [ ] **Step 4:** Run → PASS; format/analyze/test green.
+- [ ] **Step 5:** Commit `feat(account): in-app account deletion`.
+
+### Task R7: Public privacy-policy and account-deletion pages (Firebase Hosting)
+
+**Files:**
+- Create: `hosting/public/privacy.html`, `hosting/public/delete-account.html`, `hosting/public/index.html` (links to both)
+- Modify: `firebase.json` (add `"hosting": {"public": "hosting/public", "cleanUrls": true}`)
+
+- [ ] **Step 1:** Write the pages as static HTML with inline CSS, readable on a phone, light and dark.
+  - **`privacy.html`:**
+    - Publisher `hcmmedia, Bucharest, Romania`; contact `TODO_OWNER_SUPPORT_EMAIL`; effective date.
+    - What is collected: bucket-list items and photos stored on the phone; a Firebase user ID (anonymous or email account); the email for email accounts; items the user shares and their photos, stored in Google Firebase (Firestore); the advertising ID and ad interaction data via Google AdMob, according to the user's consent choice.
+    - What it's used for: running the app, sharing, ads.
+    - Who processes it: Google Firebase and Google AdMob, each with a link to Google's privacy policy.
+    - Retention: until the user deletes it.
+    - Rights: GDPR access, correction and deletion (the user is in the EU), and the right to complain to Romania's data protection authority (ANSPDCP).
+    - No sale of data; no children-directed content.
+  - **`delete-account.html`:**
+    - The app name `DreamBucket` and the publisher.
+    - In-app steps: Profile → Delete account.
+    - Without the app: email `TODO_OWNER_SUPPORT_EMAIL` from the account's address with the subject `Delete my DreamBucket account`.
+    - What gets deleted: the account, shared dreams and their photos, the share list and the profile.
+    - What is kept: nothing on the servers; dreams stored on the phone stay until the app is uninstalled.
+    - Timeframe: within 30 days.
+- [ ] **Step 2:** Verify locally with `npx firebase-tools emulators:start --only hosting --project bucketlist-dreams`: `http://localhost:5000/privacy` and `/delete-account` render.
+- [ ] **Step 3:** Commit `docs(hosting): privacy policy and account deletion pages`. **Do not deploy.** The owner deploys in R9 once the support email is filled in.
+
+### Task R8: Privacy policy link and truthful privacy screen (Task 17 Steps 1 and 3)
+
+**Files:**
+- Create: `lib/constants/app_links.dart`
+- Modify: `pubspec.yaml` (add `url_launcher`), `lib/screens/privacy_security_screen.dart`, `lib/screens/signup_screen.dart`
+
+**Interfaces:**
+- Produces: `const String privacyPolicyUrl = 'https://bucketlist-dreams.web.app/privacy';`
+
+- [ ] **Step 1:** Privacy screen: remove the Analytics and Third-Party Sharing switches (never read). Replace the copy with `Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos. Ads are provided by Google AdMob based on your consent choice.` Add a "Privacy policy" tile that opens `privacyPolicyUrl` with `launchUrl(..., mode: LaunchMode.externalApplication)` and shows a snackbar if it can't open.
+- [ ] **Step 2:** Signup screen: `By creating an account you agree to the Privacy Policy`, with the link opening the same URL.
+- [ ] **Step 3:** Format/analyze/test green.
+- [ ] **Step 4:** Commit `fix(privacy): truthful privacy screen and policy link`.
+
+### Task R9: Release gate
+
+**Files:**
+- Modify: `pubspec.yaml` (`version: 1.0.1+10`), `hosting/public/*.html` (support email), `README.md` (permissions: camera only; account deletion; hosting pages), `RELEASE_NOTES_v1.0.1+10.md`
+
+- [ ] **Step 1 (owner):** Create the support mailbox and give the address. Replace `TODO_OWNER_SUPPORT_EMAIL`; gate: `grep -rn TODO_OWNER lib hosting` → no matches.
+- [ ] **Step 2 (owner, after review):** `npx firebase-tools deploy --only hosting --project bucketlist-dreams`. Both URLs load on a phone.
+- [ ] **Step 3:** Bump the version; write user-facing release notes (photo picker without permission, account deletion, ad consent, shared-list fixes).
+- [ ] **Step 4:** `flutter build appbundle --release` → `√ Built build/app/outputs/bundle/release/app-release.aab`.
+- [ ] **Step 5:** `grep -E "READ_MEDIA|READ_EXTERNAL_STORAGE" build/app/intermediates/merged_manifest/release/*/AndroidManifest.xml` → no matches. `CAMERA` and `com.google.android.gms.permission.AD_ID` are present.
+- [ ] **Step 6:** `keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab` shows the upload certificate (valid from 2026-11-24).
+- [ ] **Step 7:** For every `lib/arm64-v8a/*.so` and `lib/x86_64/*.so` in the AAB, `llvm-objdump -p <so> | grep LOAD` → `align 2**14` or higher.
+- [ ] **Step 8:** Upgrade test on the emulator:
+  - Install `1.0.0+7`.
+  - Create an anonymous item, an account item, and a shared item with a photo.
+  - Install `+10` over it. Every item and photo is still there, nothing is duplicated, and `shares/{uid}` exists after the first sync.
+  - Also check camera capture, gallery pick, the consent form (EEA debug), sign-out/in, and account deletion on a throwaway account (Milestone Review Focus 1–2).
+- [ ] **Step 9 (owner):** AdMob → Privacy & messaging → GDPR message published for this app.
+- [ ] **Step 10 (owner):** Copy the **app signing key** SHA-256 from Play Console → App integrity into Firebase → Project settings → the Android app.
+- [ ] **Step 11 (owner):** Upload to **Internal testing**, install from Play, and confirm sign-in and sync work (App Check). Then complete the Play Console forms: privacy policy URL; Data safety; Advertising ID = yes; account deletion URL `https://bucketlist-dreams.web.app/delete-account`; Photo and video permissions cleared, with no build ≤ 9 active on any track.
+- [ ] **Step 12:** PR `release/1.0.1-10` → `main`, CI green, merge, `git tag -a v1.0.1+10`, push the tag.
+- [ ] **Step 13 (owner):** Promote to production.
+
+---
+
 ## Prerequisite — Task 0: Land the dacik2k work (owner) — **DONE (`c5ea816`, `9cbae6c`)**
 
 Production already runs rules for an `item_images` collection written by a `CloudImageService` that exists only as **uncommitted code on the other PC (dacik2k)**. Before any task below:
@@ -41,33 +242,11 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Phase A — Hotfixes (branch `fix/critical-hotfixes`)
 
-### Task 0.5 [URGENT / BREAKING]: Remove `READ_MEDIA_IMAGES` & `READ_EXTERNAL_STORAGE` (Google Play Policy Blocker, #19)
+### Task 0.5: Remove `READ_MEDIA_IMAGES` & `READ_EXTERNAL_STORAGE` → **moved to Milestone 1, Task R1**
 
-> **Status:** `URGENT / BREAKING` (promoted from Task 17 Step 2 on 2026-12-01 after Play Console flagged `App content → Photo and video permissions` with an outdated Imgur justification).
-> **Detailed Plan:** `docs/superpowers/plans/2026-12-01-remove-read-media-images.md`
+### Task 1: Remove ads from the shared view → **moved to Milestone 1, Task R2**
 
-**Files:**
-- Modify: `android/app/src/main/AndroidManifest.xml:2-4`, `lib/utils/image_picker_helper.dart:5, 10-66, 171-191`, `pubspec.yaml` (version bump + optionally drop now-unused `device_info_plus`)
-
-- [ ] **Step 1:** Remove `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from `android/app/src/main/AndroidManifest.xml` (keep `CAMERA`; optionally add `tools:node="remove"` for `READ_MEDIA_IMAGES`).
-- [ ] **Step 2:** Remove `_requestPhotoPermission` (`Permission.photos` / `Permission.storage`) and `device_info_plus` import from `lib/utils/image_picker_helper.dart` so gallery picks go directly to `ImagePicker` (Android Photo Picker — zero storage/media permissions required). Keep `_requestCameraPermission` for camera capture.
-- [ ] **Step 3:** Optionally remove `device_info_plus` from `pubspec.yaml` (confirm zero remaining references).
-- [ ] **Step 4:** Run `dart format`, `flutter analyze`, `flutter test`, bump version (`1.0.1+10`), rebuild `.aab`, and verify merged release manifest has zero `READ_MEDIA_*` / `READ_EXTERNAL_STORAGE` entries and all `.so` files stay 16 KB aligned.
-- [ ] **Step 5:** Manual test on Android 13+ (gallery pick works without media permission prompt; camera still prompts cleanly). Commit `fix(privacy): remove READ_MEDIA_IMAGES and use Android Photo Picker`.
-- [ ] **Step 6 (owner):** Upload `1.0.1+10` to every active Play Console track (superseding any active bundle `<= 9`) and clear the `App content → Photo and video permissions` declaration.
-
-### Task 1: Remove ads from the shared view (fixes crash #3, decision 6)
-
-**Files:**
-- Modify: `lib/screens/shared_bucket_list_screen.dart:270-300` (ad interleaving), `:471` (`MediumRectangleAdWidget`)
-
-**Interfaces:** none.
-
-- [ ] **Step 1:** Delete the `itemsWithAds` interleaving and both ad widgets from the shared screen; the `ListView.builder` iterates `items` (typed `List<BucketListItem>`) directly. Remove now-unused imports (`AdService`, `ListTileAdWidget`, `MediumRectangleAdWidget`).
-- [ ] **Step 2:** Verify: `grep -n "Ad" lib/screens/shared_bucket_list_screen.dart` shows no ad widgets; `flutter analyze` clean.
-- [ ] **Step 3:** Commit `fix: remove ads from shared view, fixing ad placeholder crash`.
-
-### Task 2: Stop logging tokens, uids and raw errors (#22) — **PARTIAL (`c5ea816`)**
+### Task 2: Stop logging tokens, uids and raw errors (#22) — **PARTIAL (`c5ea816`)**; private-data scrub done in Milestone 1, Task R3, and `avoid_print` remains
 
 > **Progress (2026-12-01):** App Check token previews and full UID logs were removed in `c5ea816` (`Token preview` / `substring(0, 20)` now have 0 matches in `lib/`). Remaining: enable `avoid_print`, replace the ~50 remaining `print(` calls in `lib/` with safe `debugPrint` logs, and scrub raw error payloads.
 
@@ -80,7 +259,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 3:** `flutter analyze` → zero issues; verify `grep -rn "Token preview\|substring(0, 20)" lib` returns no matches.
 - [ ] **Step 4:** Commit `fix: stop logging tokens, uids and private data`.
 
-### Task 3: ViewModel never drops a user write (#2)
+### Task 3: ViewModel never drops a user write (#2) — **executed as Milestone 1, Task R4**
 
 **Files:**
 - Modify: `lib/viewmodels/bucket_list_view_model.dart:294-400`
@@ -313,7 +492,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ## Phase E — Android store compliance (branch `feat/store-compliance`)
 
-### Task 14: UMP consent before ads (#4)
+### Task 14: UMP consent before ads (#4) → **superseded by Milestone 1, Task R5** (google_mobile_ads 9 interface)
 
 **Files:**
 - Modify: `lib/services/ad_service.dart`, `lib/main.dart:107-111` (stop awaiting `AdService.getInstance()` before `runApp`; trigger `initialize()` after first frame), `lib/screens/privacy_security_screen.dart`
@@ -336,7 +515,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 2:** Manual check with test ads in light and dark theme; screenshot both.
 - [ ] **Step 3:** Commit `fix(ads): label native ads and follow app theme`.
 
-### Task 16: In-app account deletion (#16)
+### Task 16: In-app account deletion (#16) → **pre-Phase-B version in Milestone 1, Task R6**; after Phase B, rework the local part to mark items `localOnly` as specified here
 
 **Files:**
 - Modify: `lib/services/interfaces/auth_service_interface.dart`, `lib/services/auth_service_impl.dart`, `lib/providers/user_provider.dart`, `lib/screens/profile_screen.dart`
@@ -351,7 +530,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - [ ] **Step 5 (owner):** Add the account-deletion URL/instructions in Play Console → Data safety.
 - [ ] **Step 6:** Commit `feat(account): in-app account deletion`.
 
-### Task 17: Privacy policy, honest privacy screen, permissions (#17, #18, #19, #26)
+### Task 17: Privacy policy, honest privacy screen, permissions (#17, #18, #19, #26) → **Steps 1–3 done in Milestone 1 (R1, R7, R8)**; only the empty-file deletions remain
 
 **Files:**
 - Modify: `lib/screens/privacy_security_screen.dart`, `lib/screens/signup_screen.dart`, `android/app/src/main/AndroidManifest.xml:2-5`, `lib/utils/image_picker_helper.dart:14-70`, `lib/providers/auth_provider.dart:248-254`
@@ -359,7 +538,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Delete: empty files `lib/screens/privacy_policy_screen.dart`, `initial_consent_screen.dart`, `privacy_consent_screen.dart`, `settings_screen.dart`, `lib/models/privacy_settings.dart`, `lib/services/privacy_settings_service.dart`, `lib/services/data_sharing_service.dart` (verify each is empty and unreferenced first)
 
 - [ ] **Step 1:** Remove the Analytics and Third-Party Sharing switches and `canShareWithThirdParties`/`canCollectAnalytics` (never read). Replace copy with facts: data stored on device in app storage (not encrypted); account items backed up to Google Firebase; shared items visible to anyone with your share code; ads by Google AdMob with your consent choice. Add tiles "Privacy policy" (opens `privacyPolicyUrl` via `url_launcher`, external browser mode) and "Ad privacy choices" (Task 14).
-- [ ] **Step 2:** *(Promoted to **Task 0.5 [URGENT / BREAKING]** in Phase A — see `docs/superpowers/plans/2026-12-01-remove-read-media-images.md`.)* Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
+- [ ] **Step 2:** *(Done in Milestone 1, Task R1.)* Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
 - [ ] **Step 3:** Link the privacy policy from `lib/screens/signup_screen.dart` ("By creating an account you agree to the Privacy Policy").
 - [ ] **Step 4:** `flutter analyze` and `flutter test` green; manual gallery pick on Android 13+ works without a permission prompt.
 - [ ] **Step 5:** Commit `fix(privacy): truthful privacy screen, policy link, drop media permission`.
