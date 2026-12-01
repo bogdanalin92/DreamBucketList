@@ -42,4 +42,18 @@ abstract class AuthServiceInterface {
 
   /// Listen to auth state changes
   Stream<User?> get authStateChanges;
+
+  /// Reauthenticates with [password], deletes the user's cloud data and
+  /// account, then signs in anonymously. Throws [AccountDeletionException].
+  Future<void> deleteAccount({required String password});
+}
+
+/// Why account deletion failed: 'wrong-password', 'requires-recent-login',
+/// 'network' (nothing was deleted) or 'unknown'.
+class AccountDeletionException implements Exception {
+  final String code;
+  const AccountDeletionException(this.code);
+
+  @override
+  String toString() => 'AccountDeletionException($code)';
 }

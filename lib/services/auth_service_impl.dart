@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'account_deletion.dart';
 import 'interfaces/auth_service_interface.dart';
 
 /// Implementation of the Authentication Service Interface
@@ -359,6 +360,36 @@ class AuthServiceImpl implements AuthServiceInterface {
         rethrow;
       }
     });
+  }
+
+  @override
+  Future<void> deleteAccount({required String password}) async {
+    var cloudDataDeleted = false;
+    try {
+      final user = _auth.currentUser;
+      if (user == null || user.isAnonymous || user.email == null) {
+        throw const AccountDeletionException('unknown');
+      }
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+      // Rules check auth.uid, so cloud data goes while still signed in.
+      // An offline commit never completes; don't leave the user waiting.
+      await deleteCloudData(
+        FirebaseFirestore.instance,
+        user.uid,
+      ).timeout(const Duration(seconds: 30));
+      cloudDataDeleted = true;
+      await user.delete();
+      await _auth.signInAnonymously();
+    } on AccountDeletionException {
+      rethrow;
+    } catch (e) {
+      debugPrint('Error deleting account: ${e.runtimeType}');
+      throw AccountDeletionException(
+        accountDeletionCode(e, cloudDataDeleted: cloudDataDeleted),
+      );
+    }
   }
 
   @override

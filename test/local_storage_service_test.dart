@@ -125,5 +125,32 @@ void main() {
       await Future.wait(saves);
       expect(await storageService.getBucketListItems(), hasLength(20));
     });
+
+    test('detachAllItems rewrites owner and unshares', () async {
+      await storageService.saveBucketListItems([
+        BucketListItem(userId: 'u1', id: '1', item: 'One', image: '/a.jpg'),
+        BucketListItem(
+          userId: 'u1',
+          id: '2',
+          item: 'Two',
+          shareable: true,
+          isSyncedWithFirebase: true,
+        ),
+        BucketListItem(userId: 'u1', id: '3', item: 'Three', tags: ['t']),
+      ]);
+
+      await storageService.detachAllItems(newUserId: 'anon2');
+
+      final items = await storageService.getBucketListItems();
+      expect(items.map((i) => i.id), ['1', '2', '3']);
+      expect(items.map((i) => i.item), ['One', 'Two', 'Three']);
+      expect(items.map((i) => i.image), ['/a.jpg', null, null]);
+      expect(items[2].tags, ['t']);
+      for (final item in items) {
+        expect(item.userId, 'anon2');
+        expect(item.shareable, isFalse);
+        expect(item.isSyncedWithFirebase, isFalse);
+      }
+    });
   });
 }

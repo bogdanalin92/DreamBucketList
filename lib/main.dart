@@ -127,6 +127,7 @@ void main() async {
               (_) => AuthProvider(
                 authService: servicesFactory.authService,
                 firestoreService: servicesFactory.firestoreService,
+                localStorage: localStorageService,
               ),
         ),
 

@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/interfaces/firebase_service_interface.dart';
 import '../services/interfaces/auth_service_interface.dart';
+import '../services/interfaces/local_storage_service_interface.dart';
+import '../services/account_deletion.dart';
+import '../services/cloud_image_service.dart';
 import '../models/user_model.dart';
 
 /// Provider for authentication state and operations
@@ -14,6 +17,7 @@ class AuthProvider extends ChangeNotifier {
   final AuthServiceInterface _authService;
   final FirebaseServiceInterface _firestoreService;
   final FirebaseFirestore _firestore;
+  final LocalStorageServiceInterface? _localStorage;
   User? _user;
   UserModel? _userModel;
   bool _isLoading = false;
@@ -24,8 +28,10 @@ class AuthProvider extends ChangeNotifier {
     required AuthServiceInterface authService,
     required FirebaseServiceInterface firestoreService,
     FirebaseFirestore? firestore,
+    LocalStorageServiceInterface? localStorage,
   }) : _authService = authService,
        _firestoreService = firestoreService,
+       _localStorage = localStorage,
        _firestore = firestore ?? FirebaseFirestore.instance {
     _initializeUser();
   }
@@ -255,6 +261,43 @@ class AuthProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// Deletes the signed-in email account and its cloud data. Dreams stay on
+  /// this phone as private items of the new anonymous user. Throws
+  /// [AccountDeletionException]; on failure no local item is removed.
+  Future<void> deleteAccount({required String password}) async {
+    final storage = _localStorage;
+    if (storage == null) throw const AccountDeletionException('unknown');
+
+    // Cloud photos become local files first; harmless if a later step fails.
+    try {
+      final items = await storage.getBucketListItems();
+      if (items.any((i) => CloudImageService.isCloudImage(i.image))) {
+        await storage.saveBucketListItems(
+          await localizeCloudImages(items, CloudImageService().saveLocally),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error saving cloud photos locally: ${e.runtimeType}');
+      throw AccountDeletionException(
+        e is FirebaseException ? 'network' : 'unknown',
+      );
+    }
+
+    final oldUid = _authService.currentUser?.uid;
+    try {
+      await _authService.deleteAccount(password: password);
+    } finally {
+      // Once the account is gone, never leave items shared under its uid,
+      // even if the anonymous sign-in afterwards failed.
+      final current = _authService.currentUser;
+      if (current?.uid != oldUid) {
+        await storage.detachAllItems(newUserId: current?.uid ?? '');
+        await _refreshUser();
+        notifyListeners();
+      }
     }
   }
 

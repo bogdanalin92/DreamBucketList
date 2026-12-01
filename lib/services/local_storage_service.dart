@@ -216,6 +216,18 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
+  Future<void> detachAllItems({required String newUserId}) => _enqueue(
+    () async => _writeAll([
+      for (final item in await getBucketListItems())
+        item.copyWith(
+          userId: newUserId,
+          shareable: false,
+          isSyncedWithFirebase: false,
+        ),
+    ]),
+  );
+
+  @override
   Stream<List<BucketListItem>> getBucketListStream() => _itemsController.stream;
 
   @override

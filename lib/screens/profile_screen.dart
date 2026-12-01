@@ -6,6 +6,7 @@ import '../main.dart';
 import 'login_screen.dart';
 import 'privacy_security_screen.dart';
 import 'avatar_customization_screen.dart';
+import '../services/interfaces/auth_service_interface.dart';
 import '../services/preferences_service.dart';
 import '../widgets/user_avatar.dart';
 
@@ -63,6 +64,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           _buildSignOutButton(context)
                         else
                           _buildSignInButton(context),
+                        if (authProvider.isAuthenticated &&
+                            !authProvider.isAnonymous) ...[
+                          const SizedBox(height: 16),
+                          _buildDeleteAccountTile(),
+                        ],
                       ],
                     ),
                   ),
@@ -94,6 +100,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
       child: const Text('Sign Out'),
     );
+  }
+
+  Widget _buildDeleteAccountTile() {
+    final error = Theme.of(context).colorScheme.error;
+    return ListTile(
+      leading: Icon(Icons.delete_forever_outlined, color: error),
+      title: Text('Delete account', style: TextStyle(color: error)),
+      onTap: _confirmDeleteAccount,
+    );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (deleted != true || !mounted) return;
+    context.read<UserProvider>().clearUser();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Your account was deleted.')));
   }
 
   Widget _buildSignInButton(BuildContext context) {
@@ -347,6 +375,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  bool _running = false;
+  String? _error;
+
+  static const _messages = {
+    'wrong-password': 'Wrong password.',
+    'requires-recent-login': 'Please sign in again, then retry.',
+    'network': 'No connection. Nothing was deleted.',
+  };
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Enter your password.');
+      return;
+    }
+    setState(() {
+      _running = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().deleteAccount(
+        password: _password.text,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      final code = e is AccountDeletionException ? e.code : 'unknown';
+      setState(() {
+        _running = false;
+        _error = _messages[code] ?? 'Something went wrong. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return AlertDialog(
+      title: const Text('Delete account'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This permanently deletes your account, your shared dreams and their photos from our servers. Your dreams stay on this phone.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              enabled: !_running,
+              autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (_) => _running ? null : _delete(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: error)),
+            ],
+            if (_running) ...[
+              const SizedBox(height: 16),
+              const LinearProgressIndicator(),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _running ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _running ? null : _delete,
+          style: TextButton.styleFrom(foregroundColor: error),
+          child: const Text('Delete account'),
+        ),
+      ],
     );
   }
 }

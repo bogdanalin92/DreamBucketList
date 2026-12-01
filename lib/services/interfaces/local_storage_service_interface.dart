@@ -35,4 +35,8 @@ abstract class LocalStorageServiceInterface {
 
   /// Clear all bucket list items from local storage
   Future<void> clearBucketList();
+
+  /// Hands every item to [newUserId] as private and unsynced, e.g. after the
+  /// owning account was deleted.
+  Future<void> detachAllItems({required String newUserId});
 }

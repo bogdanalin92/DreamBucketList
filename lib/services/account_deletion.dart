@@ -1,0 +1,66 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../models/bucket_list_item.dart';
+import 'cloud_image_service.dart';
+
+/// Replaces every `firestore-image:` marker with a local copy made by
+/// [saveLocally], so photos survive deletion of the cloud data. Throws if any
+/// copy fails; nothing is changed in that case.
+Future<List<BucketListItem>> localizeCloudImages(
+  List<BucketListItem> items,
+  Future<String> Function(String marker) saveLocally,
+) async {
+  final result = <BucketListItem>[];
+  for (final item in items) {
+    result.add(
+      CloudImageService.isCloudImage(item.image)
+          ? item.copyWith(image: await saveLocally(item.image!))
+          : item,
+    );
+  }
+  return result;
+}
+
+/// Deletes every Firestore document owned by [uid]: their items and item
+/// images, their share list and their user profile.
+Future<void> deleteCloudData(FirebaseFirestore db, String uid) async {
+  const server = GetOptions(source: Source.server);
+  final refs = <DocumentReference>[
+    for (final collection in [
+      'bucket_list_items',
+      CloudImageService.collection,
+    ])
+      ...(await db
+          .collection(collection)
+          .where('userId', isEqualTo: uid)
+          .get(server)).docs.map((d) => d.reference),
+    db.collection('shares').doc(uid),
+    db.collection('users').doc(uid),
+  ];
+  // Firestore allows 500 writes per batch; stay well below.
+  for (var i = 0; i < refs.length; i += 400) {
+    final batch = db.batch();
+    for (final ref in refs.skip(i).take(400)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+}
+
+/// Maps a failure during account deletion to an [AccountDeletionException]
+/// code. 'network' promises the user nothing was deleted, so it is only used
+/// before any cloud data is gone.
+String accountDeletionCode(Object error, {required bool cloudDataDeleted}) {
+  if (error is! FirebaseAuthException) return 'unknown';
+  switch (error.code) {
+    case 'wrong-password':
+    case 'invalid-credential':
+      return 'wrong-password';
+    case 'requires-recent-login':
+      return 'requires-recent-login';
+    case 'network-request-failed':
+      return cloudDataDeleted ? 'unknown' : 'network';
+    default:
+      return 'unknown';
+  }
+}
