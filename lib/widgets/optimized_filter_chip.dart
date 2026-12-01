@@ -51,16 +51,4 @@ class OptimizedFilterChip extends StatelessWidget {
           VisualDensity.compact, // Reduce size for better performance
     );
   }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is OptimizedFilterChip &&
-        other.tagId == tagId &&
-        other.isSelected == isSelected &&
-        other.textColor == textColor;
-  }
-
-  @override
-  int get hashCode => Object.hash(tagId, isSelected, textColor);
 }

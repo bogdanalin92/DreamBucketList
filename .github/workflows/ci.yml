@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      # .env is gitignored (holds Firebase values) but listed as an asset in pubspec.yaml.
+      - run: touch .env
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      # shortcut: infos (mostly SDK deprecations) don't fail CI; make them fatal once cleaned up.
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test

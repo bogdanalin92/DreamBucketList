@@ -16,7 +16,6 @@ class LocalStorageService implements LocalStorageServiceInterface {
   late final StreamController<List<BucketListItem>> _itemsController;
   bool _isInitialized = false;
   bool _isDisposed = false;
-  List<BucketListItem>? _cachedItems;
 
   /// Create a new LocalStorageService with an optional SharedPreferences instance
   LocalStorageService([this._prefs]) {
@@ -53,7 +52,6 @@ class LocalStorageService implements LocalStorageServiceInterface {
 
     try {
       final items = await getBucketListItems();
-      _cachedItems = items;
       if (!_isDisposed && !_itemsController.isClosed) {
         _itemsController.add(items);
       }
@@ -87,7 +85,6 @@ class LocalStorageService implements LocalStorageServiceInterface {
                 (item) => !item.isDeleted,
               ) // Only filter deleted items, keep all others regardless of userId
               .toList();
-      _cachedItems = items;
       return items;
     } catch (e) {
       debugPrint('Error getting bucket list items: $e');
@@ -187,7 +184,6 @@ class LocalStorageService implements LocalStorageServiceInterface {
         throw Exception('SharedPreferences not initialized');
       }
       await _prefs.remove(_bucketListKey);
-      _cachedItems = [];
       if (!_isDisposed && !_itemsController.isClosed) {
         _itemsController.add([]);
       }

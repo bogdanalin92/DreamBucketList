@@ -1,5 +1,4 @@
 import 'package:bucketlist/providers/auth_provider.dart';
-import 'package:bucketlist/widgets/cached_icon.dart';
 import 'package:bucketlist/widgets/custom_text_form_field.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
 import 'package:bucketlist/widgets/optimized_filter_chip.dart';

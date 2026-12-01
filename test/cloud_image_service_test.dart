@@ -15,7 +15,10 @@ void main() {
     test('other paths are not cloud images', () {
       expect(CloudImageService.isCloudImage(null), isFalse);
       expect(CloudImageService.isCloudImage(local), isFalse);
-      expect(CloudImageService.isCloudImage('https://i.imgur.com/x.jpg'), isFalse);
+      expect(
+        CloudImageService.isCloudImage('https://i.imgur.com/x.jpg'),
+        isFalse,
+      );
     });
   });
 
