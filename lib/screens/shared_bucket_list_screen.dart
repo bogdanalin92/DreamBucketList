@@ -1,18 +1,15 @@
 import 'dart:io';
 import 'dart:async';
-import 'package:bucketlist/widgets/list_tile_ad_widget.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:bucketlist/screens/qr_code_screen.dart';
 import 'package:bucketlist/screens/qr_scanner_screen.dart';
 import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/utils/qr_scanner_util.dart';
-import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
+import 'package:bucketlist/widgets/shared_empty_state.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:provider/provider.dart';
 import '../models/bucket_list_item.dart';
-import '../services/ad_service.dart';
 import '../services/firebase_services_factory.dart';
 
 enum ViewMode { myShared, userShared }
@@ -214,10 +211,28 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
       builder: (context, snapshot) {
         // Checked before the spinner: an error never clears _isLoading.
         if (snapshot.hasError) {
-          return const Center(
-            child: Text(
-              'Could not load shared dreams. Check your connection and try again.',
-              textAlign: TextAlign.center,
+          // Never show snapshot.error: it may be a raw permission-denied message.
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "Couldn't load shared dreams. Check your connection and try again.",
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed:
+                        () =>
+                            _currentViewMode == ViewMode.myShared
+                                ? _loadOwnSharedItems()
+                                : _loadUserItems(_currentUserUid ?? ''),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
             ),
           );
         }
@@ -227,53 +242,18 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         }
 
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          if (_currentViewMode == ViewMode.myShared) {
-            return const Center(
-              child: Text(
-                'You haven\'t shared any bucket list items yet.\n\n'
-                'Make items shareable from your bucket list!',
-                textAlign: TextAlign.center,
-              ),
-            );
-          } else {
-            return Center(
-              child: Text(
-                'No shared items found for user ID: $_currentUserUid',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
+          return SharedEmptyState(
+            isOwnList: _currentViewMode == ViewMode.myShared,
+          );
         }
 
         final items = snapshot.data!;
-        final adService = Provider.of<AdService>(context, listen: false);
-        final itemsWithAds = <dynamic>[];
-
-        // Add ListTileAdWidget at the beginning for user shared mode
-        if (_currentViewMode == ViewMode.userShared && !_isLoading) {
-          itemsWithAds.add('listTileAd');
-        }
-
-        // Insert ads into the list
-        for (int i = 0; i < items.length; i++) {
-          itemsWithAds.add(items[i]);
-
-          // Insert an ad after every few items
-          if (adService.shouldShowAdAtPosition(i)) {
-            itemsWithAds.add('ad');
-          }
-        }
 
         return ListView.builder(
           padding: const EdgeInsets.all(8.0),
-          itemCount: itemsWithAds.length,
+          itemCount: items.length,
           itemBuilder: (context, index) {
-            final item = itemsWithAds[index];
-
-            // Check if it's the ListTileAdWidget
-            if (item == 'listTileAd') {
-              return const ListTileAdWidget();
-            }
+            final item = items[index];
 
             return Card(
               margin: const EdgeInsets.only(bottom: 12.0),
@@ -444,9 +424,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
             ),
           ),
         ),
-
-        // Add a banner ad below the QR code section
-        const MediumRectangleAdWidget(),
 
         Expanded(child: _buildBucketListContent()),
       ],
