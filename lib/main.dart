@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:bucketlist/screens/profile_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bucketlist/firebase_options.dart';
@@ -42,6 +44,9 @@ class ThemeProvider with ChangeNotifier {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // API 36 gallery returns no paths in image_picker_android 0.8.12+23 unless the system photo picker is used.
+  final ImagePickerPlatform picker = ImagePickerPlatform.instance;
+  if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
 
   // Load environment variables
   await dotenv.load(fileName: ".env");

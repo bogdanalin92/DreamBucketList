@@ -73,7 +73,7 @@ void main() {
     ]);
     expect(result.map((i) => i.id), ['a', 'b', 'c', 'd']);
 
-    expect(
+    await expectLater(
       localizeCloudImages(
         items,
         (_) async => throw FirebaseException(plugin: 'cloud_firestore'),
