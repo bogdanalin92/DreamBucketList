@@ -2,6 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../models/user_model.dart';
+import '../services/ad_service.dart';
+
+/// Opens the UMP privacy options form; shown only where one is required.
+class AdPrivacyChoicesTile extends StatelessWidget {
+  const AdPrivacyChoicesTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final adService = context.read<AdService>();
+    return FutureBuilder<bool>(
+      future: adService.privacyOptionsRequired(),
+      builder: (context, snapshot) {
+        if (snapshot.data != true) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Card(
+            child: ListTile(
+              leading: const Icon(Icons.ads_click_outlined),
+              title: const Text('Ad privacy choices'),
+              onTap: adService.showPrivacyOptions,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 class PrivacySecurityScreen extends StatelessWidget {
   const PrivacySecurityScreen({super.key});
@@ -15,6 +42,7 @@ class PrivacySecurityScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const AdPrivacyChoicesTile(),
             _buildConsentManager(context),
             const SizedBox(height: 24),
             _buildInfoCard(

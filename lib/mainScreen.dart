@@ -118,7 +118,12 @@ class MainscreenState extends State<Mainscreen>
                     return RefreshIndicator(
                       color: theme.colorScheme.primary,
                       onRefresh: () => viewModel.fetchBucketList(),
-                      child: _buildBucketListView(viewModel),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: context.read<AdService>().adsEnabled,
+                        builder:
+                            (_, adsOn, __) =>
+                                _buildBucketListView(viewModel, adsOn),
+                      ),
                     );
                   },
                 ),
@@ -130,7 +135,7 @@ class MainscreenState extends State<Mainscreen>
     );
   }
 
-  Widget _buildBucketListView(BucketListViewModel viewModel) {
+  Widget _buildBucketListView(BucketListViewModel viewModel, bool adsOn) {
     if (viewModel.isLoading && viewModel.items.isEmpty) {
       // Only show loading indicator if we don't have any items yet
       return const Center(child: CircularProgressIndicator());
@@ -155,7 +160,7 @@ class MainscreenState extends State<Mainscreen>
       itemsWithAds.add(viewModel.items[i]);
 
       // Insert an ad after every few items
-      if (adService.shouldShowAdAtPosition(i)) {
+      if (adsOn && adService.shouldShowAdAtPosition(i)) {
         itemsWithAds.add('ad'); // Placeholder for ad
       }
     }

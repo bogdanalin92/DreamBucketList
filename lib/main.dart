@@ -105,8 +105,9 @@ void main() async {
   themeProvider._prefs = prefs;
   await themeProvider.initialize();
 
-  // Initialize AdMob service
-  final adService = await AdService.getInstance();
+  // Ads start after the first frame, once UMP consent allows them
+  final adService = AdService();
+  WidgetsBinding.instance.addPostFrameCallback((_) => adService.initialize());
 
   // Register native ad factories
   AdFactoryManager.registerNativeAdFactories();

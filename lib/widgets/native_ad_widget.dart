@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:provider/provider.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/ad_service.dart';
 
 /// A widget to display native ads using platform-specific layouts
-class NativeAdWidget extends StatefulWidget {
+class NativeAdWidget extends StatelessWidget {
   final String factoryId;
   final double height;
   final Map<String, Object>? customOptions;
@@ -17,10 +18,28 @@ class NativeAdWidget extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  State<NativeAdWidget> createState() => _NativeAdWidgetState();
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: context.read<AdService>().adsEnabled,
+      builder:
+          (_, enabled, __) =>
+              enabled ? _NativeAdLoader(widget: this) : const SizedBox.shrink(),
+    );
+  }
 }
 
-class _NativeAdWidgetState extends State<NativeAdWidget> {
+/// Loads the ad; only built once consent has enabled ads.
+class _NativeAdLoader extends StatefulWidget {
+  const _NativeAdLoader({required this.widget});
+  final NativeAdWidget widget;
+
+  @override
+  State<_NativeAdLoader> createState() => _NativeAdWidgetState();
+}
+
+class _NativeAdWidgetState extends State<_NativeAdLoader> {
+  NativeAdWidget get _w => widget.widget;
+
   NativeAd? _nativeAd;
   bool _isAdLoaded = false;
   String? _errorMessage;
@@ -44,22 +63,15 @@ class _NativeAdWidgetState extends State<NativeAdWidget> {
     if (_isRetrying) return;
 
     try {
-      final adService = await AdService.getInstance();
-
-      if (!adService.isInitialized) {
-        setState(() {
-          _errorMessage = 'Ad service not initialized';
-        });
-        return;
-      }
+      final adService = context.read<AdService>();
 
       final adUnitId = adService.getNativeAdUnitId();
       debugPrint('Loading native ad with unit ID: $adUnitId');
 
       _nativeAd = NativeAd(
         adUnitId: adUnitId,
-        factoryId: widget.factoryId,
-        customOptions: widget.customOptions,
+        factoryId: _w.factoryId,
+        customOptions: _w.customOptions,
         listener: NativeAdListener(
           onAdLoaded: (ad) {
             debugPrint('Native ad loaded successfully: ${ad.adUnitId}');
@@ -120,13 +132,13 @@ class _NativeAdWidgetState extends State<NativeAdWidget> {
   @override
   Widget build(BuildContext context) {
     if (_isAdLoaded && _nativeAd != null) {
-      return SizedBox(height: widget.height, child: AdWidget(ad: _nativeAd!));
+      return SizedBox(height: _w.height, child: AdWidget(ad: _nativeAd!));
     }
 
     // Show a placeholder with error message in debug mode
     if (kDebugMode && _errorMessage != null) {
       return Container(
-        height: widget.height,
+        height: _w.height,
         color: Colors.grey[200],
         child: Center(
           child: Padding(
@@ -142,6 +154,6 @@ class _NativeAdWidgetState extends State<NativeAdWidget> {
     }
 
     // Return an empty container when ad is not loaded
-    return SizedBox(height: widget.height);
+    return SizedBox(height: _w.height);
   }
 }

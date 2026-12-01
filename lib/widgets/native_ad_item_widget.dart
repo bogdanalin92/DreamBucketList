@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/ad_service.dart';
 import 'native_ad_widget.dart';
 
 /// A widget that handles showing native ads within lists
@@ -13,7 +15,12 @@ class NativeAdItemWidget extends StatelessWidget {
   final EdgeInsetsGeometry margin;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: context.read<AdService>().adsEnabled,
+    builder: (_, on, __) => on ? _content(context) : const SizedBox.shrink(),
+  );
+
+  Widget _content(BuildContext context) {
     return Container(
       margin: margin,
       decoration: BoxDecoration(

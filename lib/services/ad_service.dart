@@ -1,10 +1,78 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-/// Service for managing ads across the app
+/// Wraps Google's User Messaging Platform so consent can be faked in tests.
+abstract class ConsentGateway {
+  /// Refreshes consent info and shows the consent form if one is required.
+  Future<void> gatherConsent();
+  Future<bool> canRequestAds();
+  Future<bool> privacyOptionsRequired();
+  Future<void> showPrivacyOptions();
+}
+
+class UmpConsentGateway implements ConsentGateway {
+  @override
+  Future<void> gatherConsent() async {
+    final updated = Completer<void>();
+    ConsentInformation.instance.requestConsentInfoUpdate(
+      ConsentRequestParameters(
+        // Forces the EEA consent form so it can be tested; never in release.
+        consentDebugSettings:
+            kDebugMode
+                ? ConsentDebugSettings(
+                  debugGeography: DebugGeography.debugGeographyEea,
+                )
+                : null,
+      ),
+      () => updated.complete(),
+      (error) => updated.completeError(StateError('consent update failed')),
+    );
+    await updated.future;
+
+    final dismissed = Completer<void>();
+    await ConsentForm.loadAndShowConsentFormIfRequired((error) {
+      if (error == null) {
+        dismissed.complete();
+      } else {
+        dismissed.completeError(StateError('consent form failed'));
+      }
+    });
+    await dismissed.future;
+  }
+
+  @override
+  Future<bool> canRequestAds() => ConsentInformation.instance.canRequestAds();
+
+  @override
+  Future<bool> privacyOptionsRequired() async =>
+      await ConsentInformation.instance.getPrivacyOptionsRequirementStatus() ==
+      PrivacyOptionsRequirementStatus.required;
+
+  @override
+  Future<void> showPrivacyOptions() =>
+      ConsentForm.showPrivacyOptionsForm((_) {});
+}
+
+Future<void> _initializeMobileAds() async {
+  await MobileAds.instance.initialize();
+  // Request test configuration in debug mode
+  if (kDebugMode) {
+    await MobileAds.instance.updateRequestConfiguration(
+      RequestConfiguration(
+        testDeviceIds: ['YOUR_TEST_DEVICE_ID'], // Add your test device IDs
+      ),
+    );
+  }
+}
+
+/// Service for managing ads across the app. Ads stay off until UMP consent
+/// allows requesting them; a consent or ads failure never blocks the app.
 class AdService {
-  static AdService? _instance;
+  AdService({ConsentGateway? consent, Future<void> Function()? initializeAds})
+    : _consent = consent ?? UmpConsentGateway(),
+      _initializeAds = initializeAds ?? _initializeMobileAds;
 
   // Use test ad unit IDs during development
   static const String _androidNativeAdUnitId =
@@ -21,47 +89,46 @@ class AdService {
   /// Controls frequency of ads in lists - show an ad every this many items
   static const int adInterval = 5;
 
-  bool _initialized = false;
-  bool get isInitialized => _initialized;
+  final ConsentGateway _consent;
+  final Future<void> Function() _initializeAds;
+  final ValueNotifier<bool> _adsEnabled = ValueNotifier(false);
+  Future<void>? _initializing;
 
-  /// Get singleton instance
-  static Future<AdService> getInstance() async {
-    if (_instance == null) {
-      _instance = AdService();
-      await _instance!._initialize();
+  /// False until consent allows ads and the Mobile Ads SDK is initialised.
+  ValueListenable<bool> get adsEnabled => _adsEnabled;
+
+  /// Idempotent; never throws.
+  Future<void> initialize() => _initializing ??= _initialize();
+
+  Future<void> _initialize() async {
+    try {
+      await _consent.gatherConsent();
+      if (!await _consent.canRequestAds()) return;
+      await _initializeAds();
+      _adsEnabled.value = true;
+    } catch (e) {
+      debugPrint('Ads unavailable: ${e.runtimeType}');
     }
-    return _instance!;
   }
 
-  /// Initialize MobileAds SDK
-  Future<void> _initialize() async {
-    if (_initialized) return;
-
+  Future<bool> privacyOptionsRequired() async {
     try {
-      await MobileAds.instance.initialize();
-      // Request test configuration in debug mode
-      if (kDebugMode) {
-        final testDeviceIds = [
-          'YOUR_TEST_DEVICE_ID',
-        ]; // Add your test device IDs
-        await MobileAds.instance.updateRequestConfiguration(
-          RequestConfiguration(testDeviceIds: testDeviceIds),
-        );
-      }
-      _initialized = true;
-      debugPrint('Mobile ads initialized successfully');
+      return await _consent.privacyOptionsRequired();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> showPrivacyOptions() async {
+    try {
+      await _consent.showPrivacyOptions();
     } catch (e) {
-      debugPrint('Error initializing mobile ads: ${e.runtimeType}');
-      // Don't set _initialized to true if initialization failed
+      debugPrint('Privacy options failed: ${e.runtimeType}');
     }
   }
 
   /// Gets the appropriate native ad unit ID based on platform and environment
   String getNativeAdUnitId() {
-    if (!_initialized) {
-      debugPrint('Warning: Ads not initialized when requesting ad unit ID');
-    }
-
     // Use test ads during development, production ads in release builds
     if (kDebugMode) {
       if (Platform.isAndroid) {

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/ad_service.dart';
 import '../widgets/native_ad_widget.dart';
 
 /// A widget that displays a medium rectangle native ad
@@ -7,7 +9,12 @@ class MediumRectangleAdWidget extends StatelessWidget {
   const MediumRectangleAdWidget({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: context.read<AdService>().adsEnabled,
+    builder: (_, on, __) => on ? _content(context) : const SizedBox.shrink(),
+  );
+
+  Widget _content(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
