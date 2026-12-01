@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,30 +9,33 @@ const privacyScreenSummary =
     'Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos. Ads are provided by Google AdMob based on your consent choice.';
 
 /// Opens the privacy policy in the external browser; never throws.
+/// [launcher] is injectable for tests.
+Future<void> openPrivacyPolicy(
+  BuildContext context, {
+  Future<bool> Function(Uri url)? launcher,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final launch =
+      launcher ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+  var opened = false;
+  try {
+    opened = await launch(Uri.parse(privacyPolicyUrl));
+  } catch (_) {}
+  if (!opened) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          "Couldn't open the privacy policy. Visit $privacyPolicyUrl",
+        ),
+      ),
+    );
+  }
+}
+
 class PrivacyPolicyTile extends StatelessWidget {
   const PrivacyPolicyTile({super.key, this.launcher});
 
-  /// Injectable for tests; defaults to the external browser.
   final Future<bool> Function(Uri url)? launcher;
-
-  Future<void> _open(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final launch =
-        launcher ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
-    var opened = false;
-    try {
-      opened = await launch(Uri.parse(privacyPolicyUrl));
-    } catch (_) {}
-    if (!opened) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Couldn't open the privacy policy. Visit $privacyPolicyUrl",
-          ),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +44,55 @@ class PrivacyPolicyTile extends StatelessWidget {
         leading: const Icon(Icons.policy_outlined),
         title: const Text('Privacy policy'),
         trailing: const Icon(Icons.open_in_new),
-        onTap: () => _open(context),
+        onTap: () => openPrivacyPolicy(context, launcher: launcher),
       ),
+    );
+  }
+}
+
+/// Consent line for sign-up; wraps freely and links to the policy.
+class PrivacyPolicyConsentText extends StatefulWidget {
+  const PrivacyPolicyConsentText({super.key, this.launcher});
+
+  final Future<bool> Function(Uri url)? launcher;
+
+  @override
+  State<PrivacyPolicyConsentText> createState() =>
+      _PrivacyPolicyConsentTextState();
+}
+
+class _PrivacyPolicyConsentTextState extends State<PrivacyPolicyConsentText> {
+  late final TapGestureRecognizer _tap =
+      TapGestureRecognizer()
+        ..onTap = () => openPrivacyPolicy(context, launcher: widget.launcher);
+
+  @override
+  void dispose() {
+    _tap.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text.rich(
+      TextSpan(
+        text: 'By creating an account you agree to the ',
+        children: [
+          TextSpan(
+            text: 'Privacy Policy',
+            recognizer: _tap,
+            semanticsLabel: 'Privacy Policy, opens in browser',
+            style: TextStyle(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.bold,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: theme.textTheme.bodyMedium,
     );
   }
 }

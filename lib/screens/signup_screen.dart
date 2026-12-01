@@ -1,9 +1,12 @@
 import 'package:bucketlist/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
+import 'privacy_security_screen.dart';
 import 'package:provider/provider.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  const SignupScreen({super.key, this.policyLauncher});
+
+  final Future<bool> Function(Uri url)? policyLauncher;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -192,7 +195,9 @@ class _SignupScreenState extends State<SignupScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
+                  PrivacyPolicyConsentText(launcher: widget.policyLauncher),
+                  const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _isLoading ? null : _handleSignUp,
                     style: ElevatedButton.styleFrom(
