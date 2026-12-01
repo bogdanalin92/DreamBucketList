@@ -114,5 +114,16 @@ void main() {
         equals(['id1', 'id2', 'id3']),
       );
     });
+
+    test('concurrent saves are not lost', () async {
+      final saves = [
+        for (var i = 0; i < 20; i++)
+          storageService.addBucketListItem(
+            BucketListItem(userId: 'u', id: 'id$i', item: 'Item $i'),
+          ),
+      ];
+      await Future.wait(saves);
+      expect(await storageService.getBucketListItems(), hasLength(20));
+    });
   });
 }

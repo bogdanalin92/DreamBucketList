@@ -16,6 +16,15 @@ class LocalStorageService implements LocalStorageServiceInterface {
   late final StreamController<List<BucketListItem>> _itemsController;
   bool _isInitialized = false;
   bool _isDisposed = false;
+  Future<void> _queue = Future<void>.value();
+
+  /// Runs [op] after all earlier writes finish. The caller sees [op]'s error;
+  /// the chain itself swallows it so one failure never blocks later writes.
+  Future<void> _enqueue(Future<void> Function() op) {
+    final result = _queue.then((_) => op());
+    _queue = result.catchError((_) {});
+    return result;
+  }
 
   /// Create a new LocalStorageService with an optional SharedPreferences instance
   LocalStorageService([this._prefs]) {
@@ -93,7 +102,10 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
-  Future<void> saveBucketListItems(List<BucketListItem> items) async {
+  Future<void> saveBucketListItems(List<BucketListItem> items) =>
+      _enqueue(() => _writeAll(items));
+
+  Future<void> _writeAll(List<BucketListItem> items) async {
     try {
       if (_prefs == null) {
         throw Exception('SharedPreferences not initialized');
@@ -119,7 +131,10 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
-  Future<void> addBucketListItem(BucketListItem item) async {
+  Future<void> addBucketListItem(BucketListItem item) =>
+      _enqueue(() => _add(item));
+
+  Future<void> _add(BucketListItem item) async {
     try {
       if (_prefs == null) {
         throw Exception('SharedPreferences not initialized');
@@ -131,7 +146,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       }
 
       items.add(item);
-      await saveBucketListItems(items);
+      await _writeAll(items);
     } catch (e) {
       debugPrint('Error adding bucket list item: ${e.runtimeType}');
       rethrow;
@@ -139,7 +154,10 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
-  Future<void> updateBucketListItem(BucketListItem updatedItem) async {
+  Future<void> updateBucketListItem(BucketListItem updatedItem) =>
+      _enqueue(() => _update(updatedItem));
+
+  Future<void> _update(BucketListItem updatedItem) async {
     try {
       if (_prefs == null) {
         throw Exception('SharedPreferences not initialized');
@@ -152,7 +170,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       }
 
       items[index] = updatedItem;
-      await saveBucketListItems(items);
+      await _writeAll(items);
     } catch (e) {
       debugPrint('Error updating bucket list item: ${e.runtimeType}');
       rethrow;
@@ -160,7 +178,9 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
-  Future<void> deleteBucketListItem(String id) async {
+  Future<void> deleteBucketListItem(String id) => _enqueue(() => _delete(id));
+
+  Future<void> _delete(String id) async {
     try {
       if (_prefs == null) {
         throw Exception('SharedPreferences not initialized');
@@ -178,7 +198,9 @@ class LocalStorageService implements LocalStorageServiceInterface {
   }
 
   @override
-  Future<void> clearBucketList() async {
+  Future<void> clearBucketList() => _enqueue(_clear);
+
+  Future<void> _clear() async {
     try {
       if (_prefs == null) {
         throw Exception('SharedPreferences not initialized');

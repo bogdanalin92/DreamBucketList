@@ -293,11 +293,7 @@ class BucketListViewModel extends BaseViewModel {
 
   /// Add a new bucket list item
   Future<void> addBucketListItem(BucketListItem item) async {
-    if (_isFetchingData) return;
-
     try {
-      _isFetchingData = true;
-
       // Don't set loading state for fast operations to prevent UI flicker
       await _syncService.addBucketListItem(item);
       clearError();
@@ -308,17 +304,12 @@ class BucketListViewModel extends BaseViewModel {
       _cachedPendingItems = null;
     } catch (e) {
       setError(e.toString());
-    } finally {
-      _isFetchingData = false;
     }
   }
 
   /// Update an existing bucket list item
   Future<void> updateBucketListItem(BucketListItem item) async {
-    if (_isFetchingData) return;
-
     try {
-      _isFetchingData = true;
       try {
         await _syncService.updateBucketListItem(item);
         clearError();
@@ -340,17 +331,12 @@ class BucketListViewModel extends BaseViewModel {
       }
     } catch (e) {
       setError(e.toString());
-    } finally {
-      _isFetchingData = false;
     }
   }
 
   /// Delete a bucket list item by ID
   Future<void> deleteBucketListItem(String id) async {
-    if (_isFetchingData) return;
-
     try {
-      _isFetchingData = true;
       await _syncService.deleteBucketListItem(id);
       clearError();
 
@@ -360,8 +346,6 @@ class BucketListViewModel extends BaseViewModel {
       _cachedPendingItems = null;
     } catch (e) {
       setError(e.toString());
-    } finally {
-      _isFetchingData = false;
     }
   }
 
@@ -369,38 +353,6 @@ class BucketListViewModel extends BaseViewModel {
   Future<void> toggleItemComplete(BucketListItem item) async {
     final updatedItem = item.copyWith(complete: !item.complete);
     await updateBucketListItem(updatedItem);
-  }
-
-  /// Toggle the shareability status of a bucket list item
-  Future<void> toggleItemShareable(BucketListItem item) async {
-    try {
-      _isFetchingData = true;
-
-      // Create an updated item with toggled shareable status and preserve all other properties
-      final updatedItem = item.copyWith(
-        shareable: !item.shareable,
-        // Explicitly include tags to ensure they're preserved during the toggle
-        tags: List<String>.from(item.tags),
-      );
-
-      // If making non-shareable and had a userId, we need to ensure it's removed from Firestore
-      if (item.shareable && item.userId.isNotEmpty) {
-        await _syncService.deleteBucketListItem(item.id);
-      }
-
-      // Update the item in local storage (and Firestore if shareable and authenticated)
-      await updateBucketListItem(updatedItem);
-      clearError();
-
-      // Invalidate filter caches
-      _lastFilterVersion = 0;
-      _cachedCompletedItems = null;
-      _cachedPendingItems = null;
-    } catch (e) {
-      setError(e.toString());
-    } finally {
-      _isFetchingData = false;
-    }
   }
 
   // Add a method to apply filters
