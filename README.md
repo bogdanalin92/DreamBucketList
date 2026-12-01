@@ -67,6 +67,17 @@ Secrets are not committed. Create these files locally (both are gitignored):
 
 DreamBucket takes your privacy seriously. Users have complete control over which bucket list items are stored locally vs. synchronized to the cloud. The app includes privacy consent screens and settings to manage your data.
 
+## Public pages (Firebase Hosting)
+
+`hosting/public` holds the static privacy-policy (`/privacy`) and account-deletion (`/delete-account`) pages. `firebase.json` is gitignored, so add this block to your local copy:
+
+```json
+"hosting": {"public": "hosting/public", "cleanUrls": true}
+```
+
+Preview locally: `npx firebase-tools emulators:start --only hosting --project bucketlist-dreams` (http://localhost:5000/privacy).
+Deploy: `npx firebase-tools deploy --only hosting --project bucketlist-dreams`. The owner deploys; do not deploy from automation.
+
 ## 🔮 Coming Soon
 
 - ✨ Social features to follow friends' bucket lists
