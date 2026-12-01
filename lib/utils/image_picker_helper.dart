@@ -2,69 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import '../services/local_image_service.dart';
 
 class ImagePickerHelper {
-  /// Checks and requests permission to access photos
-  static Future<bool> _requestPhotoPermission(BuildContext context) async {
-    // For iOS 14+ and Android 13+, the image_picker plugin handles permissions internally
-    // but we'll add extra handling for better UX
-
-    Permission permission;
-    if (Platform.isAndroid) {
-      if (await DeviceInfoPlugin().androidInfo.then(
-            (info) => info.version.sdkInt,
-          ) >=
-          33) {
-        // Android 13+ uses READ_MEDIA_IMAGES
-        permission = Permission.photos;
-      } else {
-        // Older Android versions use storage permission
-        permission = Permission.storage;
-      }
-    } else if (Platform.isIOS) {
-      permission = Permission.photos;
-    } else {
-      // Default to photos for other platforms
-      permission = Permission.photos;
-    }
-
-    // Check permission status
-    var status = await permission.status;
-
-    if (status.isGranted) {
-      return true;
-    }
-
-    if (status.isDenied) {
-      // Request permission
-      status = await permission.request();
-      if (status.isGranted) {
-        return true;
-      }
-    }
-
-    // If permission is permanently denied, open app settings
-    if (status.isPermanentlyDenied) {
-      if (context.mounted) {
-        final shouldOpenSettings = await _showPermissionDialog(
-          context,
-          'Photo Access Required',
-          'This app needs access to your photos to upload images. Please enable it in app settings.',
-        );
-
-        if (shouldOpenSettings) {
-          await openAppSettings();
-          // Re-check permission after returning from settings
-          return await permission.status.isGranted;
-        }
-      }
-    }
-
-    return false;
-  }
-
   /// Checks and requests permission to access camera
   static Future<bool> _requestCameraPermission(BuildContext context) async {
     var status = await Permission.camera.status;
@@ -168,21 +108,13 @@ class ImagePickerHelper {
         return null; // User canceled the dialog
       }
 
-      // Check appropriate permissions
-      bool hasPermission;
-      if (imageSource == ImageSource.gallery) {
-        hasPermission = await _requestPhotoPermission(context);
-      } else {
-        hasPermission = await _requestCameraPermission(context);
-      }
-
-      if (!hasPermission) {
+      // The gallery uses the Android Photo Picker, which needs no permission.
+      if (imageSource == ImageSource.camera &&
+          !await _requestCameraPermission(context)) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Permission to access ${imageSource == ImageSource.gallery ? 'photos' : 'camera'} was denied',
-              ),
+            const SnackBar(
+              content: Text('Permission to access camera was denied'),
               backgroundColor: Colors.red,
             ),
           );
