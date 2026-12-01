@@ -34,6 +34,7 @@ abstract class FirebaseServiceInterface {
   /// Get shared bucket list items from a specific user by their user ID
   Stream<List<BucketListItem>> getSharedBucketListByUserId(String userId);
 
-  /// Get all publicly shared bucket list items from all users
-  Stream<List<BucketListItem>> getAllSharedBucketListItems();
+  /// Publish the current user's shared item IDs to `shares/{uid}` so others
+  /// can fetch them by ID. Best effort; never throws.
+  Future<void> publishSharedItems();
 }
