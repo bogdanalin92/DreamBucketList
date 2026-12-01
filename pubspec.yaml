@@ -39,6 +39,7 @@ dependencies:
   font_awesome_flutter: ^10.6.0
   # SVG support for generated avatars
   flutter_svg: ^2.0.7
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
