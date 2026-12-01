@@ -51,7 +51,7 @@ class AdService {
       _initialized = true;
       debugPrint('Mobile ads initialized successfully');
     } catch (e) {
-      debugPrint('Error initializing mobile ads: $e');
+      debugPrint('Error initializing mobile ads: ${e.runtimeType}');
       // Don't set _initialized to true if initialization failed
     }
   }

@@ -58,7 +58,7 @@ class LocalImageService {
         await file.delete();
       }
     } catch (e) {
-      debugPrint('Error deleting local image: $e');
+      debugPrint('Error deleting local image: ${e.runtimeType}');
     }
   }
 }

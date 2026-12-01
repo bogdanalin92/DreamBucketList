@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/bucket_list_item.dart';
@@ -50,7 +51,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           .orderBy('lastModified', descending: true)
           .snapshots()
           .handleError((error) {
-            print('Firestore error: $error');
+            debugPrint('Firestore error: ${error.runtimeType}');
             return [];
           })
           .map((snapshot) {
@@ -60,7 +61,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
                     final data = doc.data();
                     final userId = data['userId'] as String? ?? '';
                     if (userId.isEmpty) {
-                      print('Skipping item ${doc.id} due to empty userId');
+                      debugPrint('Skipping item ${doc.id} due to empty userId');
                       return null;
                     }
 
@@ -90,12 +91,12 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
                   .cast<BucketListItem>()
                   .toList();
             } catch (e) {
-              print('Error parsing Firestore data: $e');
+              debugPrint('Error parsing Firestore data: ${e.runtimeType}');
               return [];
             }
           });
     } catch (e) {
-      print('Error setting up Firestore stream: $e');
+      debugPrint('Error setting up Firestore stream: ${e.runtimeType}');
       return Stream.value([]);
     }
   }
@@ -116,7 +117,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
   Future<void> addBucketListItem(BucketListItem item) async {
     try {
       if (!isAuthenticated) {
-        print('Cannot add item: User is not authenticated');
+        debugPrint('Cannot add item: User is not authenticated');
         throw Exception('User is not authenticated');
       }
 
@@ -136,7 +137,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       });
       await publishSharedItems();
     } catch (e) {
-      print('Error adding bucket list item: $e');
+      debugPrint('Error adding bucket list item: ${e.runtimeType}');
       throw e; // Rethrow to handle in SyncService
     }
   }
@@ -144,7 +145,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
   @override
   Future<void> updateBucketListItem(BucketListItem item) async {
     if (!isAuthenticated) {
-      print('Cannot update item: User is not authenticated');
+      debugPrint('Cannot update item: User is not authenticated');
       throw Exception('User is not authenticated');
     }
 
@@ -169,7 +170,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       });
       await publishSharedItems();
     } catch (e) {
-      print('Error updating bucket list item: $e');
+      debugPrint('Error updating bucket list item: ${e.runtimeType}');
       throw e;
     }
   }
@@ -178,7 +179,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
   Future<void> deleteBucketListItem(String id) async {
     try {
       if (!isAuthenticated) {
-        print('Cannot delete item: User is not authenticated');
+        debugPrint('Cannot delete item: User is not authenticated');
         throw Exception('User is not authenticated');
       }
 
@@ -186,22 +187,22 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       try {
         await CloudImageService().delete(id);
       } catch (e) {
-        print('Error deleting item image: $e');
+        debugPrint('Error deleting item image: ${e.runtimeType}');
       }
 
       // First check if the document exists
       final doc = await _firestore.collection(collectionName).doc(id).get();
       if (!doc.exists) {
-        print('Document does not exist, possibly already deleted');
+        debugPrint('Document does not exist, possibly already deleted');
         return;
       }
 
       // Actually delete the document completely from Firestore
       await _firestore.collection(collectionName).doc(id).delete();
-      print('Document successfully deleted from Firestore');
+      debugPrint('Document successfully deleted from Firestore');
       await publishSharedItems();
     } catch (e) {
-      print('Error deleting bucket list item: $e');
+      debugPrint('Error deleting bucket list item: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -231,7 +232,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       });
     } catch (e) {
       // Best effort: the next write or sync republishes the list.
-      print('Error publishing shared items: $e');
+      debugPrint('Error publishing shared items: ${e.runtimeType}');
     }
   }
 

@@ -153,7 +153,7 @@ class UserAvatar extends StatelessWidget {
       };
       return result;
     } catch (e) {
-      print('ERROR: Failed to parse pattern data: $e');
+      debugPrint('ERROR: Failed to parse pattern data: ${e.runtimeType}');
       // Fallback to default pattern if parsing fails
       return {
         'pattern': 'geometric',

@@ -57,20 +57,22 @@ void main() async {
 
   // Initialize Firebase App Check with better error handling
   try {
-    print('🔥 Initializing Firebase App Check...');
+    debugPrint('🔥 Initializing Firebase App Check...');
     await servicesFactory.appCheckService.initialize();
-    print('✅ Firebase App Check initialized successfully');
+    debugPrint('✅ Firebase App Check initialized successfully');
 
     // Test App Check token generation
     final token = await servicesFactory.appCheckService.getToken();
     if (token.isNotEmpty) {
-      print('✅ App Check token generated successfully');
+      debugPrint('✅ App Check token generated successfully');
     } else {
-      print('⚠️ App Check token generation failed - using fallback');
+      debugPrint('⚠️ App Check token generation failed - using fallback');
     }
   } catch (e) {
-    print('❌ Warning: Firebase App Check initialization failed: $e');
-    print('This is expected in development - App will use debug tokens');
+    debugPrint(
+      '❌ Warning: Firebase App Check initialization failed: ${e.runtimeType}',
+    );
+    debugPrint('This is expected in development - App will use debug tokens');
     // In development, this is normal and the app will work with debug tokens
   }
 
@@ -78,12 +80,14 @@ void main() async {
   try {
     final currentUser = servicesFactory.authService.currentUser;
     if (currentUser != null) {
-      print('✅ User authenticated (Anonymous: ${currentUser.isAnonymous})');
+      debugPrint(
+        '✅ User authenticated (Anonymous: ${currentUser.isAnonymous})',
+      );
     } else {
-      print('⚠️ No user authenticated - will sign in anonymously');
+      debugPrint('⚠️ No user authenticated - will sign in anonymously');
     }
   } catch (e) {
-    print('❌ Error checking auth status: $e');
+    debugPrint('❌ Error checking auth status: ${e.runtimeType}');
   }
 
   // Initialize local storage service and wait for it to be ready

@@ -94,7 +94,7 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
           }
         } catch (tokenError) {
           debugPrint(
-            '❌ Token generation error (attempt ${i + 1}): $tokenError',
+            '❌ Token generation error (attempt ${i + 1}): ${tokenError.runtimeType}',
           );
           if (i < 2) {
             await Future.delayed(Duration(seconds: 1));
@@ -104,8 +104,7 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
 
       debugPrint('🎉 Firebase App Check initialization completed');
     } catch (e) {
-      debugPrint('❌ Error initializing Firebase App Check: $e');
-      debugPrint('Stack trace: ${StackTrace.current}');
+      debugPrint('❌ Error initializing Firebase App Check: ${e.runtimeType}');
       await _handleAppCheckFallback();
     }
   }
@@ -135,7 +134,9 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
         // by using placeholder tokens when properly configured
       }
     } catch (fallbackError) {
-      debugPrint('App Check fallback initialization failed: $fallbackError');
+      debugPrint(
+        'App Check fallback initialization failed: ${fallbackError.runtimeType}',
+      );
       debugPrint(
         'Firebase will handle App Check failures gracefully with placeholder tokens',
       );
@@ -149,7 +150,7 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
       final result = await _appCheck.getToken(forceRefresh);
       return result ?? '';
     } catch (e) {
-      debugPrint('Error getting App Check token: $e');
+      debugPrint('Error getting App Check token: ${e.runtimeType}');
       return '';
     }
   }

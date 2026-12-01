@@ -24,7 +24,7 @@ class QRScannerUtil {
 
       return null;
     } catch (e) {
-      debugPrint('Error scanning QR code from image: $e');
+      debugPrint('Error scanning QR code from image: ${e.runtimeType}');
       return null;
     }
   }

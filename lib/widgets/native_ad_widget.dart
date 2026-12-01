@@ -107,7 +107,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget> {
 
       await _nativeAd?.load();
     } catch (e) {
-      debugPrint('Error creating/loading native ad: $e');
+      debugPrint('Error creating/loading native ad: ${e.runtimeType}');
       if (mounted) {
         setState(() {
           _errorMessage = 'Error loading ad: $e';

@@ -127,7 +127,7 @@ class BucketListViewModel extends BaseViewModel {
       _isInitialized = true;
       notifyListeners();
     } catch (e) {
-      debugPrint('Error during initialization: $e');
+      debugPrint('Error during initialization: ${e.runtimeType}');
       setError(e.toString());
     } finally {
       // Always set loading to false to prevent getting stuck

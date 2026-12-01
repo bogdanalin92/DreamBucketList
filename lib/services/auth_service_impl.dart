@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'interfaces/auth_service_interface.dart';
@@ -52,11 +53,11 @@ class AuthServiceImpl implements AuthServiceInterface {
   Future<void> _ensureAuthenticated() async {
     if (_auth.currentUser == null) {
       try {
-        print('No current user found, signing in anonymously...');
+        debugPrint('No current user found, signing in anonymously...');
         await _auth.signInAnonymously();
-        print('Anonymous sign-in successful');
+        debugPrint('Anonymous sign-in successful');
       } catch (e) {
-        print('Error during initial anonymous sign-in: $e');
+        debugPrint('Error during initial anonymous sign-in: ${e.runtimeType}');
         // Don't rethrow here as this is called in constructor
         // The app should still function even if initial auth fails
       }
@@ -89,7 +90,7 @@ class AuthServiceImpl implements AuthServiceInterface {
 
         // For network errors, retry if we haven't exceeded max attempts
         if (e.code == 'network-request-failed' && attempts < maxRetries) {
-          print(
+          debugPrint(
             'Network error on attempt $attempts, retrying in ${delay.inSeconds} seconds...',
           );
           await Future.delayed(delay);
@@ -104,7 +105,7 @@ class AuthServiceImpl implements AuthServiceInterface {
 
         // For other exceptions, only retry network-related ones
         if (e.toString().contains('network') && attempts < maxRetries) {
-          print(
+          debugPrint(
             'Network error on attempt $attempts, retrying in ${delay.inSeconds} seconds...',
           );
           await Future.delayed(delay);
@@ -166,9 +167,7 @@ class AuthServiceImpl implements AuthServiceInterface {
             // If we need to migrate anonymous user data, do it here
             if (anonymousUserId != null) {
               // You might want to implement data migration here if needed
-              print(
-                'Anonymous user $anonymousUserId converted to email user ${userCredential.user?.uid}',
-              );
+              debugPrint('Anonymous user converted to email user');
             }
 
             return userCredential;
@@ -201,7 +200,9 @@ class AuthServiceImpl implements AuthServiceInterface {
           }
         }
       } catch (e) {
-        print('Error signing in with email and password: $e');
+        debugPrint(
+          'Error signing in with email and password: ${e.runtimeType}',
+        );
         rethrow;
       }
     });
@@ -286,7 +287,9 @@ class AuthServiceImpl implements AuthServiceInterface {
           return userCredential;
         }
       } catch (e) {
-        print('Error signing up with email and password: $e');
+        debugPrint(
+          'Error signing up with email and password: ${e.runtimeType}',
+        );
         rethrow;
       }
     });
@@ -298,7 +301,7 @@ class AuthServiceImpl implements AuthServiceInterface {
       try {
         return await _auth.signInAnonymously();
       } catch (e) {
-        print('Error signing in anonymously: $e');
+        debugPrint('Error signing in anonymously: ${e.runtimeType}');
         rethrow;
       }
     });
@@ -312,7 +315,7 @@ class AuthServiceImpl implements AuthServiceInterface {
         // Ensure we have an anonymous user after sign out
         await _ensureAuthenticated();
       } catch (e) {
-        print('Error signing out: $e');
+        debugPrint('Error signing out: ${e.runtimeType}');
         rethrow;
       }
     });
@@ -324,7 +327,7 @@ class AuthServiceImpl implements AuthServiceInterface {
       try {
         await _auth.sendPasswordResetEmail(email: email);
       } catch (e) {
-        print('Error sending password reset email: $e');
+        debugPrint('Error sending password reset email: ${e.runtimeType}');
         rethrow;
       }
     });
@@ -352,7 +355,7 @@ class AuthServiceImpl implements AuthServiceInterface {
               'lastUpdated': FieldValue.serverTimestamp(),
             }, SetOptions(merge: true));
       } catch (e) {
-        print('Error updating profile: $e');
+        debugPrint('Error updating profile: ${e.runtimeType}');
         rethrow;
       }
     });
@@ -377,7 +380,7 @@ class AuthServiceImpl implements AuthServiceInterface {
         );
         return await currentUser!.linkWithCredential(credential);
       } catch (e) {
-        print('Error linking anonymous account: $e');
+        debugPrint('Error linking anonymous account: ${e.runtimeType}');
         rethrow;
       }
     });

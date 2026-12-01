@@ -62,7 +62,7 @@ class AuthProvider extends ChangeNotifier {
                 .set(_userModel!.toMap());
           }
         } catch (e) {
-          print('Error fetching user document: $e');
+          debugPrint('Error fetching user document: ${e.runtimeType}');
           // Fallback to creating user model from Firebase Auth
           _userModel = UserModel.fromFirebaseUser(user);
           try {
@@ -72,7 +72,7 @@ class AuthProvider extends ChangeNotifier {
                 .doc(user.uid)
                 .set(_userModel!.toMap());
           } catch (saveError) {
-            print('Error saving user document: $saveError');
+            debugPrint('Error saving user document: ${saveError.runtimeType}');
             // Continue with the user model even if save fails
           }
         }
@@ -114,7 +114,7 @@ class AuthProvider extends ChangeNotifier {
       _isAdmin = docRef.exists;
       notifyListeners();
     } catch (e) {
-      print('Error checking admin status: $e');
+      debugPrint('Error checking admin status: ${e.runtimeType}');
       _isAdmin = false;
     }
   }
@@ -138,10 +138,10 @@ class AuthProvider extends ChangeNotifier {
         rethrow;
       }
     } on FirebaseAuthException catch (e) {
-      print('Firebase Auth Error: ${e.code} - ${e.message}');
+      debugPrint('Firebase Auth Error: ${e.code}');
       rethrow;
     } catch (e) {
-      print('Error signing in with email and password: $e');
+      debugPrint('Error signing in with email and password: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;
@@ -168,10 +168,10 @@ class AuthProvider extends ChangeNotifier {
         rethrow;
       }
     } on FirebaseAuthException catch (e) {
-      print('Firebase Auth Error: ${e.code} - ${e.message}');
+      debugPrint('Firebase Auth Error: ${e.code}');
       rethrow;
     } catch (e) {
-      print('Error signing up with email and password: $e');
+      debugPrint('Error signing up with email and password: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;
@@ -186,7 +186,7 @@ class AuthProvider extends ChangeNotifier {
 
       await _authService.signInAnonymously();
     } catch (e) {
-      print('Error signing in anonymously: $e');
+      debugPrint('Error signing in anonymously: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;
@@ -201,7 +201,7 @@ class AuthProvider extends ChangeNotifier {
 
       await _authService.signOut();
     } catch (e) {
-      print('Error signing out: $e');
+      debugPrint('Error signing out: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;
@@ -222,7 +222,7 @@ class AuthProvider extends ChangeNotifier {
         'lastUpdated': FieldValue.serverTimestamp(),
       });
     } catch (e) {
-      print('Error updating display name: $e');
+      debugPrint('Error updating display name: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;
@@ -250,7 +250,7 @@ class AuthProvider extends ChangeNotifier {
         _userModel = _userModel!.copyWith(privacyConsent: newConsent);
       }
     } catch (e) {
-      print('Error updating privacy consent: $e');
+      debugPrint('Error updating privacy consent: ${e.runtimeType}');
       rethrow;
     } finally {
       _isLoading = false;

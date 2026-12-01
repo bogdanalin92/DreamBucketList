@@ -42,7 +42,7 @@ class UserProvider extends ChangeNotifier {
         await saveUserModel(_userModel!);
       }
     } catch (e) {
-      debugPrint('Error initializing user: $e');
+      debugPrint('Error initializing user: ${e.runtimeType}');
       // Fallback to Firebase Auth user
       _userModel = UserModel.fromFirebaseUser(user);
 
@@ -50,7 +50,9 @@ class UserProvider extends ChangeNotifier {
       try {
         await saveUserModel(_userModel!);
       } catch (saveError) {
-        debugPrint('Error saving fallback user model: $saveError');
+        debugPrint(
+          'Error saving fallback user model: ${saveError.runtimeType}',
+        );
       }
     }
 
@@ -69,7 +71,7 @@ class UserProvider extends ChangeNotifier {
       _userModel = userModel;
       notifyListeners();
     } catch (e) {
-      debugPrint('Error saving user model: $e');
+      debugPrint('Error saving user model: ${e.runtimeType}');
       // Still update the local model even if Firestore save fails
       _userModel = userModel;
       notifyListeners();

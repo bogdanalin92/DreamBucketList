@@ -39,7 +39,9 @@ class SyncService {
         _initSyncListener();
         return;
       } catch (e) {
-        debugPrint('Initialization attempt ${_initRetryCount + 1} failed: $e');
+        debugPrint(
+          'Initialization attempt ${_initRetryCount + 1} failed: ${e.runtimeType}',
+        );
         _initRetryCount++;
         if (_initRetryCount < _maxInitRetries) {
           await Future.delayed(_initRetryDelay);
@@ -79,7 +81,7 @@ class SyncService {
           }).toList();
         })
         .handleError((error) {
-          debugPrint('Error in bucket list stream: $error');
+          debugPrint('Error in bucket list stream: ${error.runtimeType}');
           return <BucketListItem>[];
         });
   }
@@ -105,7 +107,7 @@ class SyncService {
           item.copyWith(isSyncedWithFirebase: true),
         );
       } catch (e) {
-        debugPrint('Failed to add item to Firebase: $e');
+        debugPrint('Failed to add item to Firebase: ${e.runtimeType}');
         // Ensure item is marked as not synced
         await _localStorageService.updateBucketListItem(
           item.copyWith(isSyncedWithFirebase: false),
@@ -152,7 +154,9 @@ class SyncService {
         );
         return; // Skip Firebase update since we deleted it
       } catch (e) {
-        debugPrint('Failed to delete non-shareable item from Firebase: $e');
+        debugPrint(
+          'Failed to delete non-shareable item from Firebase: ${e.runtimeType}',
+        );
       }
     }
 
@@ -171,7 +175,7 @@ class SyncService {
           item.copyWith(isSyncedWithFirebase: true),
         );
       } catch (e) {
-        debugPrint('Failed to update item in Firebase: $e');
+        debugPrint('Failed to update item in Firebase: ${e.runtimeType}');
         // Schedule a sync to retry later
         _syncWithFirebase();
       }
@@ -192,7 +196,7 @@ class SyncService {
           await _firebaseService.deleteBucketListItem(id);
           _deletedItemIds.remove(id);
         } catch (e) {
-          debugPrint('Failed to delete item from Firebase: $e');
+          debugPrint('Failed to delete item from Firebase: ${e.runtimeType}');
           // Schedule a sync to retry later
           _syncWithFirebase();
         }
@@ -247,7 +251,9 @@ class SyncService {
             await _firebaseService.deleteBucketListItem(firebaseItem.id);
             continue; // Skip further processing for this item
           } catch (e) {
-            debugPrint('Failed to delete non-shareable item during sync: $e');
+            debugPrint(
+              'Failed to delete non-shareable item during sync: ${e.runtimeType}',
+            );
           }
         }
 
@@ -265,7 +271,9 @@ class SyncService {
                 updatedItem.copyWith(isSyncedWithFirebase: true),
               );
             } catch (e) {
-              debugPrint('Failed to update item in Firebase during sync: $e');
+              debugPrint(
+                'Failed to update item in Firebase during sync: ${e.runtimeType}',
+              );
             }
           }
         } else {
@@ -303,7 +311,9 @@ class SyncService {
               updatedItem.copyWith(isSyncedWithFirebase: true),
             );
           } catch (e) {
-            debugPrint('Failed to add item to Firebase during sync: $e');
+            debugPrint(
+              'Failed to add item to Firebase during sync: ${e.runtimeType}',
+            );
           }
         }
       }
@@ -311,7 +321,7 @@ class SyncService {
       // Backfills the share list for items shared before it existed.
       await _firebaseService.publishSharedItems();
     } catch (e) {
-      debugPrint('Background sync failed: $e');
+      debugPrint('Background sync failed: ${e.runtimeType}');
     }
   }
 
@@ -334,7 +344,7 @@ class SyncService {
         await _localStorageService.addBucketListItem(firebaseItem);
       }
     } catch (e) {
-      debugPrint('Error syncing item $itemId: $e');
+      debugPrint('Error syncing item $itemId: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -352,6 +362,6 @@ class SyncService {
 extension FutureExtension<T> on Future<T> {
   void fireAndForget() {
     // ignore: avoid_function_literals_in_foreach_calls
-    then((_) {}).catchError((e) => debugPrint('Error: $e'));
+    then((_) {}).catchError((e) => debugPrint('Error: ${e.runtimeType}'));
   }
 }

@@ -42,7 +42,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       _isInitialized = true;
       await _updateStream();
     } catch (e) {
-      debugPrint('Error initializing LocalStorageService: $e');
+      debugPrint('Error initializing LocalStorageService: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -56,7 +56,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
         _itemsController.add(items);
       }
     } catch (e) {
-      debugPrint('Error updating stream: $e');
+      debugPrint('Error updating stream: ${e.runtimeType}');
       if (!_isDisposed && !_itemsController.isClosed) {
         _itemsController.addError(e);
       }
@@ -87,7 +87,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
               .toList();
       return items;
     } catch (e) {
-      debugPrint('Error getting bucket list items: $e');
+      debugPrint('Error getting bucket list items: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -103,7 +103,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       await _prefs.setString(_bucketListKey, jsonEncode(encodedItems));
       await _updateStream(); // Added explicit stream update
     } catch (e) {
-      debugPrint('Error saving bucket list items: $e');
+      debugPrint('Error saving bucket list items: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -133,7 +133,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       items.add(item);
       await saveBucketListItems(items);
     } catch (e) {
-      debugPrint('Error adding bucket list item: $e');
+      debugPrint('Error adding bucket list item: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -154,7 +154,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       items[index] = updatedItem;
       await saveBucketListItems(items);
     } catch (e) {
-      debugPrint('Error updating bucket list item: $e');
+      debugPrint('Error updating bucket list item: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -172,7 +172,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       await _prefs.setString(_bucketListKey, jsonEncode(items));
       await _updateStream(); // Added explicit stream update
     } catch (e) {
-      debugPrint('Error deleting bucket list item: $e');
+      debugPrint('Error deleting bucket list item: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -188,7 +188,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
         _itemsController.add([]);
       }
     } catch (e) {
-      debugPrint('Error clearing bucket list: $e');
+      debugPrint('Error clearing bucket list: ${e.runtimeType}');
       rethrow;
     }
   }
