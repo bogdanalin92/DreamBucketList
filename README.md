@@ -67,9 +67,12 @@ Secrets are not committed. Create these files locally (both are gitignored):
 
 DreamBucket takes your privacy seriously. Users have complete control over which bucket list items are stored locally vs. synchronized to the cloud. The app includes privacy consent screens and settings to manage your data.
 
+- **Permissions:** camera only (QR scanning and photo capture). Gallery photos use the Android photo picker, so no storage or media permission is requested.
+- **Account deletion:** Profile → Delete account (email accounts).
+
 ## Public pages (Firebase Hosting)
 
-`hosting/public` holds the static privacy-policy (`/privacy`) and account-deletion (`/delete-account`) pages. `firebase.json` is gitignored, so add this block to your local copy:
+`hosting/public` holds the static privacy-policy (`/privacy`) and account-deletion (`/delete-account`) pages, published at https://bucketlist-dreams.web.app/privacy and https://bucketlist-dreams.web.app/delete-account. `firebase.json` is gitignored, so add this block to your local copy:
 
 ```json
 "hosting": {"public": "hosting/public", "cleanUrls": true}

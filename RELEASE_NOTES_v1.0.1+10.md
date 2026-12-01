@@ -1,0 +1,5 @@
+- Add photos without any storage permission (Android photo picker)
+- Delete your account from Profile > Delete account
+- Ad consent form shown where required
+- Shared lists: clearer empty and error states, no ads
+- Reliability and privacy fixes
