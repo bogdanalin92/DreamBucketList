@@ -22,16 +22,4 @@ class CachedIcon extends StatelessWidget {
       () => Icon(icon, color: color, size: size),
     );
   }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is CachedIcon &&
-        other.icon == icon &&
-        other.color.toARGB32() == color.toARGB32() &&
-        other.size == size;
-  }
-
-  @override
-  int get hashCode => Object.hash(icon, color.toARGB32(), size);
 }

@@ -7,7 +7,6 @@ import 'package:bucketlist/screens/qr_scanner_screen.dart';
 import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/utils/qr_scanner_util.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
-import 'package:bucketlist/widgets/native_ad_item_widget.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';

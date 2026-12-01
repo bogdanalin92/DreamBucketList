@@ -7,8 +7,9 @@ class ConnectivityService {
   final _controller = StreamController<bool>.broadcast();
 
   ConnectivityService() {
-    _connectivity.onConnectivityChanged
-        .listen((List<ConnectivityResult> results) {
+    _connectivity.onConnectivityChanged.listen((
+      List<ConnectivityResult> results,
+    ) {
       _controller.add(_isOnline(results));
     });
 

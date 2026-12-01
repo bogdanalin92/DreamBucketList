@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../services/ad_service.dart';
 import 'native_ad_widget.dart';
 
 /// A widget that handles showing native ads within lists

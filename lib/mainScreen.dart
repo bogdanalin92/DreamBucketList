@@ -1,7 +1,5 @@
 import 'package:bucketlist/constants/tag_constants.dart';
 import 'package:bucketlist/widgets/cached_icon.dart';
-import 'package:bucketlist/widgets/circular_loader.dart';
-import 'package:bucketlist/widgets/loader_demo.dart';
 import 'package:bucketlist/widgets/loading_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

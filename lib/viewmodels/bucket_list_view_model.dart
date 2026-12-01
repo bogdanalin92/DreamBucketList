@@ -279,7 +279,7 @@ class BucketListViewModel extends BaseViewModel {
       if (_searchActive || _tagFiltersActive) {
         // Reapply existing filters if any
         // You'll need to store the current search and tags as class properties
-        applyFilters(_currentSearchQuery ?? '', _currentTagFilters ?? []);
+        applyFilters(_currentSearchQuery, _currentTagFilters);
       }
       // Don't set _filteredItems = [] when no filters are active
       // Let the items getter handle returning the appropriate list
