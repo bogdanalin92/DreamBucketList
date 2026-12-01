@@ -134,6 +134,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         'timestamp': FieldValue.serverTimestamp(),
         'tags': item.tags, // Add tags to Firebase document
       });
+      await publishSharedItems();
     } catch (e) {
       print('Error adding bucket list item: $e');
       throw e; // Rethrow to handle in SyncService
@@ -166,6 +167,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           'tags': item.tags, // Add tags to Firebase document
         });
       });
+      await publishSharedItems();
     } catch (e) {
       print('Error updating bucket list item: $e');
       throw e;
@@ -197,142 +199,93 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       // Actually delete the document completely from Firestore
       await _firestore.collection(collectionName).doc(id).delete();
       print('Document successfully deleted from Firestore');
+      await publishSharedItems();
     } catch (e) {
       print('Error deleting bucket list item: $e');
       rethrow;
     }
   }
 
+  /// Owners publish the IDs of their shared items here; other users can only
+  /// `get` items by ID (Firestore rules block listing shared items).
+  DocumentReference<Map<String, dynamic>> _shareDoc(String uid) =>
+      _firestore.collection('shares').doc(uid);
+
   @override
-  Stream<List<BucketListItem>> getSharedBucketListByUserId(String userId) {
+  Future<void> publishSharedItems() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
     try {
-      if (!isAuthenticated) {
-        return Stream.value([]); // Return empty list for unauthenticated users
-      }
-
-      return _firestore
-          .collection(collectionName)
-          .where('userId', isEqualTo: userId)
-          .where('shareable', isEqualTo: true)
-          .where('isDeleted', isEqualTo: false)
-          .orderBy('timestamp', descending: true)
-          .snapshots()
-          .handleError((error) {
-            print('Firestore error in getSharedBucketListByUserId: $error');
-            return [];
-          })
-          .map((snapshot) {
-            try {
-              return snapshot.docs
-                  .map((doc) {
-                    final data = doc.data();
-                    final userId = data['userId'] as String? ?? '';
-                    if (userId.isEmpty) {
-                      print(
-                        'Skipping shared item ${doc.id} due to empty userId',
-                      );
-                      return null;
-                    }
-
-                    // Extract tags from the document
-                    List<String> tags = [];
-                    if (data['tags'] != null) {
-                      tags = List<String>.from(data['tags']);
-                    }
-
-                    return BucketListItem(
-                      userId: userId,
-                      id: doc.id,
-                      item: data['item'] as String? ?? '',
-                      price: (data['price'] as num?)?.toDouble(),
-                      details: data['details'] as String? ?? '',
-                      complete: data['complete'] as bool? ?? false,
-                      shareable: data['shareable'] as bool? ?? false,
-                      image: data['image'] as String?,
-                      isDeleted: data['isDeleted'] as bool? ?? false,
-                      lastModified:
-                          (data['lastModified'] as Timestamp?)?.toDate(),
-                      isSyncedWithFirebase: true,
-                      tags: tags, // Include tags in the item
-                    );
-                  })
-                  .where((item) => item != null)
-                  .cast<BucketListItem>()
-                  .toList();
-            } catch (e) {
-              print('Error parsing Firestore data: $e');
-              return [];
-            }
-          });
+      final snapshot =
+          await _firestore
+              .collection(collectionName)
+              .where('userId', isEqualTo: uid)
+              .where('shareable', isEqualTo: true)
+              .where('isDeleted', isEqualTo: false)
+              // shortcut: rules cap the list at 500 IDs; page it if users share more
+              .limit(500)
+              .get();
+      await _shareDoc(uid).set({
+        'itemIds': snapshot.docs.map((doc) => doc.id).toList(),
+        'lastModified': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
-      print('Error setting up Firestore stream: $e');
-      return Stream.value([]);
+      // Best effort: the next write or sync republishes the list.
+      print('Error publishing shared items: $e');
     }
   }
 
   @override
-  Stream<List<BucketListItem>> getAllSharedBucketListItems() {
-    try {
-      if (!isAuthenticated) {
-        return Stream.value([]); // Return empty list for unauthenticated users
-      }
+  Stream<List<BucketListItem>> getSharedBucketListByUserId(String userId) {
+    if (!isAuthenticated) return Stream.value([]);
 
-      return _firestore
-          .collection(collectionName)
-          .where('shareable', isEqualTo: true)
-          .where('isDeleted', isEqualTo: false)
-          .orderBy('timestamp', descending: true)
-          .snapshots()
-          .handleError((error) {
-            print('Firestore error in getAllSharedBucketListItems: $error');
-            return [];
-          })
-          .map((snapshot) {
-            try {
-              return snapshot.docs
-                  .map((doc) {
-                    final data = doc.data();
-                    final userId = data['userId'] as String? ?? '';
-                    if (userId.isEmpty) {
-                      print(
-                        'Skipping shared item ${doc.id} due to empty userId',
-                      );
-                      return null;
-                    }
+    return _shareDoc(userId).snapshots().asyncMap((share) async {
+      final ids = List<String>.from(share.data()?['itemIds'] ?? const []);
+      final items = await Future.wait(
+        ids.map((id) async {
+          try {
+            final doc =
+                await _firestore.collection(collectionName).doc(id).get();
+            final data = doc.data();
+            return data == null ? null : _itemFromData(doc.id, data);
+          } catch (e) {
+            // Made private since the list was published: rules deny the read.
+            return null;
+          }
+        }),
+      );
+      return visibleSharedItems(items.whereType<BucketListItem>(), userId);
+    });
+  }
 
-                    // Extract tags from the document
-                    List<String> tags = [];
-                    if (data['tags'] != null) {
-                      tags = List<String>.from(data['tags']);
-                    }
+  /// Items a viewer may see from [ownerId]'s share list, newest first.
+  static List<BucketListItem> visibleSharedItems(
+    Iterable<BucketListItem> items,
+    String ownerId,
+  ) {
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    return items
+        .where((i) => i.shareable && !i.isDeleted && i.userId == ownerId)
+        .toList()
+      ..sort(
+        (a, b) => (b.lastModified ?? epoch).compareTo(a.lastModified ?? epoch),
+      );
+  }
 
-                    return BucketListItem(
-                      userId: userId,
-                      id: doc.id,
-                      item: data['item'] as String? ?? '',
-                      price: (data['price'] as num?)?.toDouble(),
-                      details: data['details'] as String? ?? '',
-                      complete: data['complete'] as bool? ?? false,
-                      shareable: data['shareable'] as bool? ?? false,
-                      image: data['image'] as String?,
-                      isDeleted: data['isDeleted'] as bool? ?? false,
-                      lastModified:
-                          (data['lastModified'] as Timestamp?)?.toDate(),
-                      isSyncedWithFirebase: true,
-                      tags: tags, // Include tags in the item
-                    );
-                  })
-                  .where((item) => item != null)
-                  .cast<BucketListItem>()
-                  .toList();
-            } catch (e) {
-              print('Error parsing Firestore data: $e');
-              return [];
-            }
-          });
-    } catch (e) {
-      print('Error setting up Firestore stream: $e');
-      return Stream.value([]);
-    }
+  BucketListItem _itemFromData(String id, Map<String, dynamic> data) {
+    return BucketListItem(
+      userId: data['userId'] as String? ?? '',
+      id: id,
+      item: data['item'] as String? ?? '',
+      price: (data['price'] as num?)?.toDouble(),
+      details: data['details'] as String? ?? '',
+      complete: data['complete'] as bool? ?? false,
+      shareable: data['shareable'] as bool? ?? false,
+      image: data['image'] as String?,
+      isDeleted: data['isDeleted'] as bool? ?? false,
+      lastModified: (data['lastModified'] as Timestamp?)?.toDate(),
+      isSyncedWithFirebase: true,
+      tags: List<String>.from(data['tags'] ?? const []),
+    );
   }
 }

@@ -24,9 +24,6 @@ abstract class BucketListRepositoryInterface extends RepositoryInterface {
   /// Get shared bucket list items from a specific user
   Stream<List<BucketListItem>> getSharedItemsByUserId(String userId);
 
-  /// Get all publicly shared bucket list items
-  Stream<List<BucketListItem>> getAllSharedItems();
-
   /// Force synchronization between local data and cloud
   Future<void> synchronize();
 }

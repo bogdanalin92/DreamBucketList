@@ -307,6 +307,9 @@ class SyncService {
           }
         }
       }
+
+      // Backfills the share list for items shared before it existed.
+      await _firebaseService.publishSharedItems();
     } catch (e) {
       debugPrint('Background sync failed: $e');
     }

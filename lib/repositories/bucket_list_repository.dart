@@ -51,11 +51,6 @@ class BucketListRepository implements BucketListRepositoryInterface {
   }
 
   @override
-  Stream<List<BucketListItem>> getAllSharedItems() {
-    return _firebaseService.getAllSharedBucketListItems();
-  }
-
-  @override
   Future<void> synchronize() async {
     // SyncService automatically handles synchronization
     // through its internal _syncWithFirebase method

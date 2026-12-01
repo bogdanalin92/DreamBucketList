@@ -213,17 +213,18 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     return StreamBuilder<List<BucketListItem>>(
       stream: _itemsStream,
       builder: (context, snapshot) {
-        if (_isLoading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
+        // Checked before the spinner: an error never clears _isLoading.
         if (snapshot.hasError) {
-          return Center(
+          return const Center(
             child: Text(
-              'Error loading shared items: ${snapshot.error}',
+              'Could not load shared dreams. Check your connection and try again.',
               textAlign: TextAlign.center,
             ),
           );
+        }
+
+        if (_isLoading) {
+          return const Center(child: CircularProgressIndicator());
         }
 
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
