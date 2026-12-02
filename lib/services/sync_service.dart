@@ -101,7 +101,7 @@ class SyncService {
     // Only sync with Firebase if the item is shareable and user is authenticated
     if (_firebaseService.isAuthenticated && item.shareable) {
       try {
-        await _firebaseService.addBucketListItem(item);
+        await _firebaseService.upsertBucketListItem(item);
         // Mark as synced after successful Firebase add
         await _localStorageService.updateBucketListItem(
           item.copyWith(isSyncedWithFirebase: true),
@@ -163,12 +163,7 @@ class SyncService {
     // Only sync with Firebase if the item is shareable and user is authenticated
     if (_firebaseService.isAuthenticated && item.shareable) {
       try {
-        // If item is newly shareable or was already shareable, update/add it
-        if (!wasShareable) {
-          await _firebaseService.addBucketListItem(item);
-        } else {
-          await _firebaseService.updateBucketListItem(item);
-        }
+        await _firebaseService.upsertBucketListItem(item);
 
         // Update again with synced status after successful Firebase update
         await _localStorageService.updateBucketListItem(
@@ -265,7 +260,7 @@ class SyncService {
           // Only sync with Firebase if the item is shareable
           if (updatedItem.shareable) {
             try {
-              await _firebaseService.updateBucketListItem(updatedItem);
+              await _firebaseService.upsertBucketListItem(updatedItem);
               // Update local item to reflect synced status
               await _localStorageService.updateBucketListItem(
                 updatedItem.copyWith(isSyncedWithFirebase: true),
@@ -305,7 +300,7 @@ class SyncService {
           final updatedItem = localItem.copyWith(isSyncedWithFirebase: false);
           itemsToUpdate.add(updatedItem);
           try {
-            await _firebaseService.addBucketListItem(updatedItem);
+            await _firebaseService.upsertBucketListItem(updatedItem);
             // Update again after successful Firebase add
             await _localStorageService.updateBucketListItem(
               updatedItem.copyWith(isSyncedWithFirebase: true),

@@ -54,40 +54,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           .snapshots()
           .map((snapshot) {
             try {
-              return snapshot.docs
-                  .map((doc) {
-                    final data = doc.data();
-                    final userId = data['userId'] as String? ?? '';
-                    if (userId.isEmpty) {
-                      debugPrint('Skipping item ${doc.id} due to empty userId');
-                      return null;
-                    }
-
-                    // Extract tags from the document
-                    List<String> tags = [];
-                    if (data['tags'] != null) {
-                      tags = List<String>.from(data['tags']);
-                    }
-
-                    return BucketListItem(
-                      userId: userId,
-                      id: doc.id,
-                      item: data['item'] as String? ?? '',
-                      price: (data['price'] as num?)?.toDouble(),
-                      details: data['details'] as String? ?? '',
-                      complete: data['complete'] as bool? ?? false,
-                      shareable: data['shareable'] as bool? ?? false,
-                      image: data['image'] as String?,
-                      isDeleted: data['isDeleted'] as bool? ?? false,
-                      lastModified:
-                          (data['lastModified'] as Timestamp?)?.toDate(),
-                      isSyncedWithFirebase: true,
-                      tags: tags, // Include tags in the item
-                    );
-                  })
-                  .where((item) => item != null)
-                  .cast<BucketListItem>()
-                  .toList();
+              return _itemsFromSnapshot(snapshot);
             } catch (e) {
               debugPrint('Error parsing Firestore data: ${e.runtimeType}');
               return [];
@@ -112,65 +79,58 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
   }
 
   @override
-  Future<void> addBucketListItem(BucketListItem item) async {
-    try {
-      if (!isAuthenticated) {
-        debugPrint('Cannot add item: User is not authenticated');
-        throw Exception('User is not authenticated');
-      }
+  Future<void> upsertBucketListItem(BucketListItem item) async {
+    if (!isAuthenticated) {
+      debugPrint('Cannot upsert item: User is not authenticated');
+      throw Exception('User is not authenticated');
+    }
 
-      final image = await _cloudImage(item);
+    try {
+      String? image;
+      if (item.isDeleted) {
+        // Not best effort: a tombstone must not leave its photo readable;
+        // a failure here is retried on the next sync.
+        await CloudImageService().delete(item.id);
+      } else {
+        image = await _cloudImage(item);
+      }
+      // Explicit fields only: local flags (localOnly, hasRemoteCopy,
+      // removeFromBackup, isSyncedWithFirebase) never reach Firestore.
       await _firestore.collection(collectionName).doc(item.id).set({
         'userId': item.userId,
         'item': item.item,
         'price': item.price,
         'details': item.details,
         'complete': item.complete,
-        'shareable': item.shareable,
+        'shareable': item.isDeleted ? false : item.shareable,
         'image': image,
-        'isDeleted': false,
-        'lastModified': FieldValue.serverTimestamp(),
+        'isDeleted': item.isDeleted,
+        // Client time: the device is the source of truth for edit order.
+        'lastModified': Timestamp.fromDate(
+          item.lastModified ?? DateTime.now().toUtc(),
+        ),
         'timestamp': FieldValue.serverTimestamp(),
-        'tags': item.tags, // Add tags to Firebase document
-      });
+        'tags': item.tags,
+      }, SetOptions(merge: true));
       await publishSharedItems();
     } catch (e) {
-      debugPrint('Error adding bucket list item: ${e.runtimeType}');
-      throw e; // Rethrow to handle in SyncService
+      debugPrint('Error upserting bucket list item: ${e.runtimeType}');
+      rethrow;
     }
   }
 
   @override
-  Future<void> updateBucketListItem(BucketListItem item) async {
-    if (!isAuthenticated) {
-      debugPrint('Cannot update item: User is not authenticated');
-      throw Exception('User is not authenticated');
-    }
-
-    final docRef = _firestore.collection(collectionName).doc(item.id);
-    try {
-      final image = await _cloudImage(item);
-      // Use a transaction to ensure atomic update
-      await _firestore.runTransaction((transaction) async {
-        transaction.set(docRef, {
-          'userId': item.userId,
-          'item': item.item,
-          'price': item.price,
-          'details': item.details,
-          'complete': item.complete,
-          'shareable': item.shareable,
-          'image': image,
-          'isDeleted': false,
-          'lastModified': FieldValue.serverTimestamp(),
-          'timestamp': FieldValue.serverTimestamp(),
-          'tags': item.tags, // Add tags to Firebase document
-        });
-      });
-      await publishSharedItems();
-    } catch (e) {
-      debugPrint('Error updating bucket list item: ${e.runtimeType}');
-      throw e;
-    }
+  Future<List<BucketListItem>> fetchAccountItems() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return [];
+    // No isDeleted filter (reconcile needs remote tombstones) and no orderBy
+    // (avoids needing a new composite index).
+    final snapshot =
+        await _firestore
+            .collection(collectionName)
+            .where('userId', isEqualTo: uid)
+            .get();
+    return _itemsFromSnapshot(snapshot);
   }
 
   @override
@@ -188,14 +148,7 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         debugPrint('Error deleting item image: ${e.runtimeType}');
       }
 
-      // First check if the document exists
-      final doc = await _firestore.collection(collectionName).doc(id).get();
-      if (!doc.exists) {
-        debugPrint('Document does not exist, possibly already deleted');
-        return;
-      }
-
-      // Actually delete the document completely from Firestore
+      // Deleting a missing document succeeds, so no existence check is needed.
       await _firestore.collection(collectionName).doc(id).delete();
       debugPrint('Document successfully deleted from Firestore');
       await publishSharedItems();
@@ -270,6 +223,15 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         (a, b) => (b.lastModified ?? epoch).compareTo(a.lastModified ?? epoch),
       );
   }
+
+  /// Maps the current user's query results, skipping docs without an owner.
+  List<BucketListItem> _itemsFromSnapshot(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) => [
+    for (final doc in snapshot.docs)
+      if ((doc.data()['userId'] as String? ?? '').isNotEmpty)
+        _itemFromData(doc.id, doc.data()),
+  ];
 
   BucketListItem _itemFromData(String id, Map<String, dynamic> data) {
     return BucketListItem(

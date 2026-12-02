@@ -22,11 +22,13 @@ abstract class FirebaseServiceInterface {
   /// Get bucket list items for the current user as a stream
   Stream<List<BucketListItem>> getBucketListStream();
 
-  /// Add a bucket list item to Firestore
-  Future<void> addBucketListItem(BucketListItem item);
+  /// Create or overwrite (merge) an item in Firestore. A deleted item is
+  /// written as a tombstone (`isDeleted: true`, `shareable: false`).
+  Future<void> upsertBucketListItem(BucketListItem item);
 
-  /// Update a bucket list item in Firestore
-  Future<void> updateBucketListItem(BucketListItem item);
+  /// One-shot fetch of all the current user's items, tombstones included.
+  /// Throws on Firestore errors; returns [] when not authenticated.
+  Future<List<BucketListItem>> fetchAccountItems();
 
   /// Delete a bucket list item from Firestore by its ID
   Future<void> deleteBucketListItem(String id);
