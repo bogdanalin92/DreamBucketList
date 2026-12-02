@@ -49,11 +49,9 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           .where('userId', isEqualTo: user.uid)
           .where('isDeleted', isEqualTo: false)
           .orderBy('lastModified', descending: true)
+          // Errors (permission-denied, App Check) must reach listeners: the
+          // shared screen shows Retry and sync's `.first` fails instead of hanging.
           .snapshots()
-          .handleError((error) {
-            debugPrint('Firestore error: ${error.runtimeType}');
-            return [];
-          })
           .map((snapshot) {
             try {
               return snapshot.docs
