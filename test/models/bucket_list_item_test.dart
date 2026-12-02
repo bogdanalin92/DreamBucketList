@@ -1,0 +1,77 @@
+import 'package:bucketlist/models/bucket_list_item.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  BucketListItem base({
+    bool localOnly = false,
+    bool hasRemoteCopy = false,
+    bool removeFromBackup = false,
+  }) => BucketListItem(
+    userId: 'u1',
+    id: 'i1',
+    item: 'Dream',
+    price: 5,
+    image: 'a.png',
+    details: 'd',
+    localOnly: localOnly,
+    hasRemoteCopy: hasRemoteCopy,
+    removeFromBackup: removeFromBackup,
+  );
+
+  Map<String, dynamic> oldJson() => {
+    'id': 'i1',
+    'item': 'Dream',
+    'userId': 'u1',
+  };
+
+  test('copyWith clearImage/clearPrice/clearDetails remove values', () {
+    final cleared = base().copyWith(
+      clearImage: true,
+      clearPrice: true,
+      clearDetails: true,
+    );
+    expect(cleared.image, isNull);
+    expect(cleared.price, isNull);
+    expect(cleared.details, isNull);
+  });
+
+  test('copyWith without clear flags keeps values', () {
+    final kept = base().copyWith(item: 'X');
+    expect(kept.image, 'a.png');
+    expect(kept.price, 5);
+    expect(kept.details, 'd');
+  });
+
+  test('fromJson without userId becomes legacy-local and localOnly', () {
+    final i = BucketListItem.fromJson({'id': 'i1', 'item': 'Dream'});
+    expect(i.userId, 'legacy-local');
+    expect(i.localOnly, isTrue);
+  });
+
+  test('fromJson with empty userId becomes legacy-local and localOnly', () {
+    final i = BucketListItem.fromJson({...oldJson(), 'userId': ''});
+    expect(i.userId, 'legacy-local');
+    expect(i.localOnly, isTrue);
+  });
+
+  test('toJson/fromJson round-trips localOnly', () {
+    final i = BucketListItem.fromJson(base(localOnly: true).toJson());
+    expect(i.localOnly, isTrue);
+  });
+
+  test('toJson/fromJson round-trips hasRemoteCopy and removeFromBackup', () {
+    final json = base(hasRemoteCopy: true, removeFromBackup: true).toJson();
+    expect(json['hasRemoteCopy'], isTrue);
+    expect(json['removeFromBackup'], isTrue);
+    final i = BucketListItem.fromJson(json);
+    expect(i.hasRemoteCopy, isTrue);
+    expect(i.removeFromBackup, isTrue);
+  });
+
+  test('missing new keys default to false', () {
+    final i = BucketListItem.fromJson(oldJson());
+    expect(i.localOnly, isFalse);
+    expect(i.hasRemoteCopy, isFalse);
+    expect(i.removeFromBackup, isFalse);
+  });
+}

@@ -187,11 +187,17 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     final String? imageUrl =
         imageController.text.isEmpty ? null : imageController.text;
 
+    final price = _parsePrice(priceController.text);
+    final details = detailsController.text;
+
     final updatedItem = widget.bucketlistitem.copyWith(
       item: itemController.text,
-      price: _parsePrice(priceController.text),
+      price: price,
+      clearPrice: price == null,
       image: imageUrl,
-      details: detailsController.text.isEmpty ? null : detailsController.text,
+      clearImage: imageUrl == null,
+      details: details.isEmpty ? null : details,
+      clearDetails: details.isEmpty,
       complete: isComplete,
       shareable: isShareable,
       tags: List<String>.from(
