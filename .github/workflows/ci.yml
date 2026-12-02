@@ -22,3 +22,32 @@ jobs:
       # shortcut: infos (mostly SDK deprecations) don't fail CI; make them fatal once cleaned up.
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase-tests/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Read firebase-tools version
+        id: fbtools
+        working-directory: firebase-tests
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")" >> "$GITHUB_OUTPUT"
+      # Firestore emulator jar is downloaded on first use; cache it per firebase-tools version.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ steps.fbtools.outputs.version }}
+      - name: Install rules test dependencies
+        working-directory: firebase-tests
+        run: npm ci
+      - name: Run Firestore rules tests on emulator
+        working-directory: firebase-tests
+        run: npm test
