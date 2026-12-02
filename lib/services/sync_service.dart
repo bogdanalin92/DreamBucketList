@@ -208,14 +208,18 @@ class SyncService {
   /// Switches an item between backed up and Device-only. Going Device-only
   /// asks the next sync to delete its cloud copy and image; switching back
   /// before that happens cancels the request.
-  Future<void> setDeviceOnly(BucketListItem item, bool deviceOnly) async {
+  /// Returns the item as stored afterwards (its image may now be local).
+  Future<BucketListItem> setDeviceOnly(
+    BucketListItem item,
+    bool deviceOnly,
+  ) async {
     await ready;
     if (!_migrated) throw StateError('Storage is not ready yet');
     final current = await _local.getBucketListItem(item.id);
     if (current == null) throw StateError('Item ${item.id} not found');
     final BucketListItem? saved;
     if (deviceOnly) {
-      if (current.localOnly) return;
+      if (current.localOnly) return current;
       final marker = current.image;
       // The cloud image goes with the cloud copy: keep it on the device
       // first, or abort (rethrow) so nothing is lost.
@@ -242,7 +246,7 @@ class SyncService {
     } else {
       final account = _account;
       if (account == null) throw StateError('Sign in to back up dreams');
-      if (!current.localOnly) return;
+      if (!current.localOnly) return current;
       saved = await _local.modifyItem(
         item.id,
         (c) =>
@@ -258,6 +262,7 @@ class SyncService {
       );
     }
     if (saved != null) _afterLocalWrite(saved);
+    return saved ?? current;
   }
 
   /// Starts a backup run without making the caller wait for the network.

@@ -205,7 +205,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     final price = _parsePrice(priceController.text);
     final details = detailsController.text;
 
-    final updatedItem = widget.bucketlistitem.copyWith(
+    var updatedItem = widget.bucketlistitem.copyWith(
       item: itemController.text,
       price: price,
       clearPrice: price == null,
@@ -230,7 +230,12 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     var backupSwitchFailed = false;
     if (!isAnonymous && deviceOnly != original.localOnly) {
       try {
-        await viewModel.setDeviceOnly(original, deviceOnly);
+        final stored = await viewModel.setDeviceOnly(original, deviceOnly);
+        // Going device-only saves a cloud photo locally; keep that path unless
+        // the user picked a different image.
+        if (imageUrl == original.image && stored.image != null) {
+          updatedItem = updatedItem.copyWith(image: stored.image);
+        }
       } catch (_) {
         backupSwitchFailed = true;
       }

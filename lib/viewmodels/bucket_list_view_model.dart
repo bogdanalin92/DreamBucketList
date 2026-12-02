@@ -350,7 +350,7 @@ class BucketListViewModel extends BaseViewModel {
 
   /// Switch an item between backed up and Device-only. Returns after the
   /// local write; throws if it fails so the caller can tell the user.
-  Future<void> setDeviceOnly(BucketListItem item, bool deviceOnly) =>
+  Future<BucketListItem> setDeviceOnly(BucketListItem item, bool deviceOnly) =>
       _syncService.setDeviceOnly(item, deviceOnly);
 
   /// Back up each of [items]; one failure does not stop the others. Returns

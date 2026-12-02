@@ -9,6 +9,7 @@ import 'package:bucketlist/services/ad_service.dart';
 import 'package:bucketlist/services/interfaces/auth_service_interface.dart';
 import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/services/sync_service.dart';
+import 'package:bucketlist/viewItem.dart';
 import 'package:bucketlist/viewmodels/bucket_list_view_model.dart';
 import 'package:bucketlist/widgets/backup_notice_dialog.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
@@ -73,6 +74,27 @@ class _Sync implements SyncService {
   final controller = StreamController<List<BucketListItem>>.broadcast();
   final acknowledged = <bool>[];
   Completer<void>? hold;
+  final calls = <String>[];
+  BucketListItem? updated;
+  String? localImage; // what setDeviceOnly(true) saved the photo as
+  @override
+  Future<BucketListItem> setDeviceOnly(
+    BucketListItem item,
+    bool deviceOnly,
+  ) async {
+    calls.add('setDeviceOnly:$deviceOnly');
+    return item.copyWith(
+      localOnly: deviceOnly,
+      image: deviceOnly ? localImage : item.image,
+    );
+  }
+
+  @override
+  Future<void> updateBucketListItem(BucketListItem item) async {
+    calls.add('update');
+    updated = item;
+  }
+
   @override
   final Future<void> ready = Future.value();
   @override
@@ -253,5 +275,110 @@ void main() {
     expect(vm.items.single.isSyncedWithFirebase, isTrue);
     vm.dispose();
     await sync.controller.close();
+  });
+
+  Future<(_Sync, BucketListViewModel)> openEdit(
+    WidgetTester tester,
+    BucketListItem item,
+  ) async {
+    final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
+    final sync = _Sync();
+    final vm = BucketListViewModel(syncService: sync);
+    sync.controller.add([]);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<BucketListViewModel>.value(value: vm),
+          Provider<AdService>.value(
+            value: AdService(consent: _NoConsent(), initializeAds: () async {}),
+          ),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder:
+                (c) => Scaffold(
+                  body: TextButton(
+                    onPressed:
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute<void>(
+                            builder:
+                                (_) => ViewItemBucket(bucketlistitem: item),
+                          ),
+                        ),
+                    child: const Text('open'),
+                  ),
+                ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Edit Dream'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    return (sync, vm);
+  }
+
+  testWidgets('edit to device-only keeps the photo saved locally', (
+    tester,
+  ) async {
+    final item = BucketListItem(
+      userId: 'acc',
+      id: 'a',
+      item: 'A',
+      image: '/cloud/old.jpg',
+      hasRemoteCopy: true,
+    );
+    final (sync, vm) = await openEdit(tester, item);
+    sync.localImage = '/local/new.jpg';
+    final tile = find.widgetWithText(
+      SwitchListTile,
+      'Keep on this device only',
+    );
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(sync.calls, ['setDeviceOnly:true', 'update']);
+    expect(sync.updated!.image, '/local/new.jpg');
+    vm.dispose();
+  });
+
+  testWidgets('sharing a device-only dream backs it up first', (tester) async {
+    final item = BucketListItem(
+      userId: 'local',
+      id: 'a',
+      item: 'A',
+      localOnly: true,
+    );
+    final (sync, vm) = await openEdit(tester, item);
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.share_outlined));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var i = 0; i < 10; i++) {
+      // "Saving changes" shows and expires first, then the backup message
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(sync.calls, ['setDeviceOnly:false', 'update']);
+    expect(sync.updated!.shareable, isTrue);
+    expect(
+      find.text('This dream is now backed up so others can see it.'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    vm.dispose();
   });
 }
