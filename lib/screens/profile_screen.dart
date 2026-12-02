@@ -10,6 +10,10 @@ import '../services/interfaces/auth_service_interface.dart';
 import '../services/preferences_service.dart';
 import '../widgets/user_avatar.dart';
 
+/// Keeps the scroll content clear of the system navigation bar (edge-to-edge).
+EdgeInsets profileScrollPadding(BuildContext context) =>
+    EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom);
+
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({Key? key}) : super(key: key);
   @override
@@ -43,7 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               authProvider.isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: profileScrollPadding(context),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

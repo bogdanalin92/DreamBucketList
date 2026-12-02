@@ -14,6 +14,10 @@ import '../services/firebase_services_factory.dart';
 
 enum ViewMode { myShared, userShared }
 
+/// Keeps the list clear of the system navigation bar (edge-to-edge).
+EdgeInsets sharedListPadding(BuildContext context) =>
+    EdgeInsets.fromLTRB(8, 8, 8, 8 + MediaQuery.paddingOf(context).bottom);
+
 class SharedBucketListScreen extends StatefulWidget {
   final FirebaseServiceInterface? firebaseService;
   const SharedBucketListScreen({super.key, this.firebaseService});
@@ -250,7 +254,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         final items = snapshot.data!;
 
         return ListView.builder(
-          padding: const EdgeInsets.all(8.0),
+          padding: sharedListPadding(context),
           itemCount: items.length,
           itemBuilder: (context, index) {
             final item = items[index];

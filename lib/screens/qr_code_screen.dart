@@ -60,82 +60,112 @@ class _QRCodeScreenState extends State<QRCodeScreen> {
                   textAlign: TextAlign.center,
                 ),
               )
-              : Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text(
-                        'Share this QR code with friends to let them see your shared bucket list items',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 16),
+              : QrShareContent(userId: _userId!, onCopy: _copyIdToClipboard),
+    );
+  }
+}
+
+/// Success-state content of [QRCodeScreen]. Scrolls so it stays usable on small
+/// screens and large text, and clears the system navigation bar.
+class QrShareContent extends StatelessWidget {
+  const QrShareContent({super.key, required this.userId, required this.onCopy});
+
+  final String userId;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder:
+          (context, constraints) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              32,
+              32,
+              32,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight:
+                    constraints.maxHeight -
+                    64 -
+                    MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'Share this QR code with friends to let them see your shared bucket list items',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 16),
+                    ),
+                    const SizedBox(height: 32),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.1),
+                            spreadRadius: 1,
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 32),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.1),
-                              spreadRadius: 1,
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: QrImageView(
-                          data: _userId!,
-                          version: QrVersions.auto,
-                          size: 200,
-                          backgroundColor: Colors.white,
-                        ),
+                      child: QrImageView(
+                        data: userId,
+                        version: QrVersions.auto,
+                        size: 200,
+                        backgroundColor: Colors.white,
                       ),
-                      const SizedBox(height: 32),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
+                    ),
+                    const SizedBox(height: 32),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceVariant,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                userId,
+                                style: TextStyle(
                                   color:
                                       Theme.of(
                                         context,
-                                      ).colorScheme.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(8),
+                                      ).colorScheme.onSurfaceVariant,
                                 ),
-                                child: Text(
-                                  _userId!,
-                                  style: TextStyle(
-                                    color:
-                                        Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              icon: const Icon(Icons.copy),
-                              onPressed: _copyIdToClipboard,
-                              tooltip: 'Copy User ID',
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            icon: const Icon(Icons.copy),
+                            onPressed: onCopy,
+                            tooltip: 'Copy User ID',
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
+            ),
+          ),
     );
   }
 }

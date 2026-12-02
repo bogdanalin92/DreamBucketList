@@ -4,6 +4,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../providers/user_provider.dart';
 import '../widgets/avatar_customization_widget.dart';
 
+/// Keeps the scroll content clear of the system navigation bar (edge-to-edge).
+EdgeInsets avatarScrollPadding(BuildContext context) =>
+    EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.paddingOf(context).bottom);
+
 class AvatarCustomizationScreen extends StatefulWidget {
   const AvatarCustomizationScreen({Key? key}) : super(key: key);
 
@@ -84,8 +88,8 @@ class _AvatarCustomizationScreenState extends State<AvatarCustomizationScreen> {
             );
           }
 
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          return SingleChildScrollView(
+            padding: avatarScrollPadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisAlignment: MainAxisAlignment.start,
