@@ -2,52 +2,93 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Anonymous accounts keep data locally; only real accounts back up to Firestore.
+    function isRealUser() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     function isSharedItem(itemId) {
       let path = /databases/$(database)/documents/bucket_list_items/$(itemId);
-      return exists(path) && get(path).data.shareable == true;
+      return exists(path) &&
+        get(path).data.shareable == true &&
+        get(path).data.isDeleted == false;
     }
 
-    // Users can read and write their own user documents
+    // The 11 fields the app writes. lastModified/timestamp may be a client or
+    // server timestamp (old app versions use server time).
+    function validItem(d) {
+      return d.keys().hasOnly(['userId', 'item', 'price', 'details', 'complete',
+          'shareable', 'image', 'isDeleted', 'lastModified', 'timestamp', 'tags']) &&
+        d.keys().hasAll(['userId', 'item', 'complete', 'shareable', 'isDeleted']) &&
+        d.item is string && d.item.size() >= 1 && d.item.size() <= 200 &&
+        (d.get('details', null) == null ||
+          (d.details is string && d.details.size() <= 2000)) &&
+        (d.get('price', null) == null || (d.price is number && d.price >= 0)) &&
+        (d.get('tags', []) is list && d.get('tags', []).size() <= 20) &&
+        d.complete is bool && d.shareable is bool && d.isDeleted is bool &&
+        (d.get('image', null) == null ||
+          (d.image is string && d.image.size() <= 500)) &&
+        (d.get('lastModified', null) == null || d.lastModified is timestamp) &&
+        (d.get('timestamp', null) == null || d.timestamp is timestamp);
+    }
+
+    function validImage(d) {
+      return d.keys().hasOnly(['userId', 'data', 'updatedAt']) &&
+        d.data is bytes && d.data.size() <= 716800;
+    }
+
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if signedIn() && request.auth.uid == userId;
     }
 
-    // Users can read and write their own bucket list items
     match /bucket_list_items/{itemId} {
-      allow read, write: if request.auth != null &&
-        request.auth.uid == resource.data.userId;
-      allow create: if request.auth != null &&
-        request.auth.uid == request.resource.data.userId;
-      // Shared items can be fetched one by one by ID, never queried, so
-      // nobody can enumerate other users' shared items.
-      allow get: if request.auth != null && resource.data.shareable == true;
-    }
-    
-    // Photos of items. Only the owner writes or lists; others can fetch a
-    // photo by ID only while its item is shared.
-    match /item_images/{itemId} {
-      allow read: if request.auth != null &&
-        request.auth.uid == resource.data.userId;
-      allow get: if request.auth != null && isSharedItem(itemId);
-      allow create: if request.auth != null &&
-        request.auth.uid == request.resource.data.userId;
-      allow update: if request.auth != null &&
+      // list is owner-only (queries must filter by userId); others fetch by ID.
+      allow list: if signedIn() && request.auth.uid == resource.data.userId;
+      allow get: if signedIn() && (request.auth.uid == resource.data.userId ||
+        (resource.data.shareable == true && resource.data.isDeleted == false));
+      allow create: if isRealUser() &&
+        request.auth.uid == request.resource.data.userId &&
+        validItem(request.resource.data);
+      allow update: if isRealUser() &&
         request.auth.uid == resource.data.userId &&
-        request.auth.uid == request.resource.data.userId;
-      allow delete: if request.auth != null &&
+        request.resource.data.userId == resource.data.userId &&
+        validItem(request.resource.data);
+      allow delete: if isRealUser() && request.auth.uid == resource.data.userId;
+    }
+
+    // Photos of items. Owner lists/writes; others can get one by ID only while
+    // its item is shared and not deleted.
+    match /item_images/{itemId} {
+      allow list: if signedIn() && request.auth.uid == resource.data.userId;
+      allow get: if signedIn() &&
+        (request.auth.uid == resource.data.userId || isSharedItem(itemId));
+      allow create: if isRealUser() &&
+        request.auth.uid == request.resource.data.userId &&
+        validImage(request.resource.data);
+      allow update: if isRealUser() &&
+        request.auth.uid == resource.data.userId &&
+        request.resource.data.userId == resource.data.userId &&
+        validImage(request.resource.data);
+      // resource == null: deleting an already-missing image must not fail a tombstone write.
+      allow delete: if isRealUser() &&
         (resource == null || request.auth.uid == resource.data.userId);
     }
 
     // IDs of an owner's shared items. Anyone signed in with the owner's
     // share code can fetch it; nobody can list all share lists.
     match /shares/{ownerUid} {
-      allow get: if request.auth != null;
-      allow create, update: if request.auth != null &&
+      allow get: if signedIn();
+      allow create, update: if isRealUser() &&
         request.auth.uid == ownerUid &&
         request.resource.data.keys().hasOnly(['itemIds', 'lastModified']) &&
         request.resource.data.itemIds is list &&
         request.resource.data.itemIds.size() <= 500;
-      allow delete: if request.auth != null && request.auth.uid == ownerUid;
+      allow delete: if isRealUser() && request.auth.uid == ownerUid;
     }
   }
 }
