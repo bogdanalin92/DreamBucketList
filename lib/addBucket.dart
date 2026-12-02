@@ -9,6 +9,8 @@ import 'models/bucket_list_item.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'mainScreen.dart';
 import 'utils/image_picker_helper.dart';
+import 'constants/input_limits.dart';
+import 'widgets/backup_options.dart';
 import 'widgets/universal_image.dart';
 import 'constants/tag_constants.dart'; // Import tag constants
 
@@ -27,6 +29,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
   final _descriptionController = TextEditingController();
   bool _isComplete = false;
   bool _isShareable = false;
+  bool _deviceOnly = false; // account users only; default off
   bool _isSubmitting = false;
   bool _isUploadingImage = false;
 
@@ -51,6 +54,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     setState(() {
       _isComplete = false;
       _isShareable = false;
+      _deviceOnly = false;
       _isSubmitting = false;
       _selectedTags.clear(); // Clear selected tags
     });
@@ -61,6 +65,10 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     setState(() {
       if (_selectedTags.contains(tagId)) {
         _selectedTags.remove(tagId);
+      } else if (_selectedTags.length >= maxTags) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You can add up to $maxTags tags')),
+        );
       } else {
         _selectedTags.add(tagId);
       }
@@ -141,7 +149,8 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                   ? null
                   : _descriptionController.text.trim(),
           complete: _isComplete,
-          shareable: _isShareable,
+          shareable: _isShareable && !_deviceOnly && !authProvider.isAnonymous,
+          localOnly: _deviceOnly,
           tags: List<String>.from(
             _selectedTags,
           ), // Ensure we create a new list from _selectedTags
@@ -194,6 +203,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isAnonymous = context.watch<AuthProvider>().isAnonymous;
 
     return Scaffold(
       body: SafeArea(
@@ -219,6 +229,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                       controller: _itemController,
                       labelText: 'Dream Title',
                       prefixIcon: Icons.star_outline,
+                      maxLength: maxTitleLength,
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
                           return 'Please enter your dream';
@@ -349,6 +360,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                       labelText: 'Description (optional)',
                       prefixIcon: Icons.description_outlined,
                       maxLines: 3,
+                      maxLength: maxDetailsLength,
                       alignLabelWithHint: true,
                     ),
                     const SizedBox(height: 24),
@@ -451,11 +463,12 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                             children: [
                               IconButton(
                                 onPressed:
-                                    _isUploadingImage
+                                    _isUploadingImage || isAnonymous
                                         ? null
-                                        : () => setState(
-                                          () => _isShareable = !_isShareable,
-                                        ),
+                                        : () => setState(() {
+                                          _isShareable = !_isShareable;
+                                          if (_isShareable) _deviceOnly = false;
+                                        }),
                                 icon: Icon(
                                   _isShareable
                                       ? Icons.share
@@ -465,7 +478,10 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                                           ? theme.colorScheme.primary
                                           : theme.colorScheme.outline,
                                 ),
-                                tooltip: 'Make shareable',
+                                tooltip:
+                                    isAnonymous
+                                        ? 'Sign in with an account to share'
+                                        : 'Make shareable',
                               ),
                               IconButton(
                                 onPressed: () {
@@ -475,9 +491,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                                         (context) => AlertDialog(
                                           title: const Text('Shareable Dream'),
                                           content: const Text(
-                                            'Allow sharing this dream through QR code with others.'
-                                            '\n\nIf photo cloud storage is enabled in your profile, '
-                                            'the photo is shared too.',
+                                            'Anyone with your share code can see this dream, including its photo.',
                                           ),
                                           actions: [
                                             TextButton(
@@ -535,6 +549,16 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                           ),
                         ),
                       ],
+                    ),
+
+                    BackupOptions(
+                      isAnonymous: isAnonymous,
+                      deviceOnly: _deviceOnly,
+                      onDeviceOnlyChanged:
+                          (v) => setState(() {
+                            _deviceOnly = v;
+                            if (v) _isShareable = false;
+                          }),
                     ),
 
                     // Add native ad at bottom of form

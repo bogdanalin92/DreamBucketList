@@ -10,7 +10,10 @@ import 'models/bucket_list_item.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'screens/profile_screen.dart';
 import 'screens/shared_bucket_list_screen.dart';
+import 'providers/auth_provider.dart';
 import 'services/ad_service.dart';
+import 'widgets/backup_notice_dialog.dart';
+import 'widgets/local_only_badge.dart';
 import 'widgets/native_ad_item_widget.dart';
 import 'widgets/universal_image.dart'; // Import the UniversalImage widget
 
@@ -33,6 +36,8 @@ class MainscreenState extends State<Mainscreen>
   String _searchQuery = '';
   final Set<String> _selectedFilterTags = {};
   final TextEditingController _searchController = TextEditingController();
+  final Set<String> _selectedIds = {}; // multi-select "Back up selected"
+  bool _backupNoticeChecked = false; // at most once per app session
 
   @override
   bool get wantKeepAlive => true; // Keep state alive when switching tabs
@@ -48,6 +53,36 @@ class MainscreenState extends State<Mainscreen>
         listen: false,
       );
       _applyFilters(viewModel);
+      _maybeShowBackupNotice(viewModel);
+    });
+  }
+
+  Future<void> _maybeShowBackupNotice(BucketListViewModel viewModel) async {
+    if (_backupNoticeChecked) return;
+    _backupNoticeChecked = true;
+    if (!await viewModel.isBackupNoticeDue() || !mounted) return;
+    await showBackupNoticeDialog(context, viewModel);
+  }
+
+  Future<void> _backUp(List<BucketListItem> items) async {
+    final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(_selectedIds.clear);
+    final done = await viewModel.backUpItems(items);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          done == items.length
+              ? (done == 1 ? 'Dream backed up' : '$done dreams backed up')
+              : 'Could not back up every dream. Try again later.',
+        ),
+      ),
+    );
+  }
+
+  void _toggleSelected(BucketListItem item) {
+    setState(() {
+      if (!_selectedIds.remove(item.id)) _selectedIds.add(item.id);
     });
   }
 
@@ -198,17 +233,27 @@ class MainscreenState extends State<Mainscreen>
 
   Widget _buildBucketListItem(BucketListItem item) {
     final theme = Theme.of(context);
+    final canBackUp = !Provider.of<AuthProvider>(context).isAnonymous;
+    final selected = _selectedIds.contains(item.id);
 
     // Use RepaintBoundary to isolate painting operations
     return RepaintBoundary(
       child: Card(
         key: ValueKey(item.id),
         elevation: 2,
+        color: selected ? theme.colorScheme.primaryContainer : null,
         margin: const EdgeInsets.only(bottom: 16),
         shape: RoundedRectangleBorder(borderRadius: cardBorderRadius),
         child: InkWell(
           borderRadius: cardBorderRadius,
-          onTap: () => _onItemTap(item),
+          onTap:
+              _selectedIds.isNotEmpty
+                  ? (item.localOnly ? () => _toggleSelected(item) : null)
+                  : () => _onItemTap(item),
+          onLongPress:
+              canBackUp && item.localOnly && !item.isDeleted
+                  ? () => _toggleSelected(item)
+                  : null,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -221,12 +266,18 @@ class MainscreenState extends State<Mainscreen>
                     children: [
                       Text(
                         item.item,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
+                      if (item.localOnly) ...[
+                        const SizedBox(height: 4),
+                        const LocalOnlyBadge(),
+                      ],
                       if (item.price != null) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -246,25 +297,24 @@ class MainscreenState extends State<Mainscreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                // Sync status icon based on shareable flag and sync status
-                if (item.shareable) ...[
-                  if (item.isSyncedWithFirebase)
-                    CachedIcon(
-                      icon: Icons.cloud_done,
-                      size: 20,
-                      color: theme.colorScheme.primary,
-                    )
-                  else
-                    CachedIcon(
-                      icon: Icons.cloud_upload,
-                      size: 20,
-                      color: theme.colorScheme.primary.withAlpha(55),
-                    ),
-                ] else if (!item.shareable) ...[
+                if (item.localOnly && canBackUp)
+                  IconButton(
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    tooltip: 'Back up',
+                    onPressed: () => _backUp([item]),
+                  )
+                else if (!item.localOnly) ...[
+                  // Backed up: filled once the cloud has the latest version
                   CachedIcon(
-                    icon: Icons.cloud_off,
+                    icon:
+                        item.isSyncedWithFirebase
+                            ? Icons.cloud_done
+                            : Icons.cloud_upload,
                     size: 20,
-                    color: theme.colorScheme.error.withAlpha(55),
+                    color:
+                        item.isSyncedWithFirebase
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.primary.withAlpha(55),
                   ),
                 ],
                 const SizedBox(width: 12),
@@ -320,7 +370,42 @@ class MainscreenState extends State<Mainscreen>
     );
   }
 
+  Widget _buildSelectionBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final items =
+        context
+            .read<BucketListViewModel>()
+            .items
+            .where((i) => _selectedIds.contains(i.id) && i.localOnly)
+            .toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Cancel selection',
+            onPressed: () => setState(_selectedIds.clear),
+          ),
+          Expanded(
+            child: Text(
+              '${items.length} selected',
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: const Text('Back up selected'),
+            onPressed: items.isEmpty ? null : () => _backUp(items),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAppBar() {
+    if (_selectedIds.isNotEmpty) return _buildSelectionBar(context);
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.all(16),

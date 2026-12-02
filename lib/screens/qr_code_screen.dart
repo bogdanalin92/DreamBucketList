@@ -3,16 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../widgets/sign_in_to_share_prompt.dart';
+
 class QRCodeScreen extends StatefulWidget {
-  const QRCodeScreen({super.key});
+  /// Test hook; defaults to the signed-in Firebase user.
+  final User? Function()? currentUser;
+  const QRCodeScreen({super.key, this.currentUser});
 
   @override
   State<QRCodeScreen> createState() => _QRCodeScreenState();
 }
 
 class _QRCodeScreenState extends State<QRCodeScreen> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
   String? _userId;
+  bool _isAnonymous = false;
   bool _isLoading = true;
 
   @override
@@ -22,14 +26,18 @@ class _QRCodeScreenState extends State<QRCodeScreen> {
   }
 
   Future<void> _getUserId() async {
-    final user = _auth.currentUser;
-    if (user != null) {
+    final user =
+        widget.currentUser != null
+            ? widget.currentUser!()
+            : FirebaseAuth.instance.currentUser;
+    if (user != null && !user.isAnonymous) {
       setState(() {
         _userId = user.uid;
         _isLoading = false;
       });
     } else {
       setState(() {
+        _isAnonymous = user?.isAnonymous ?? false;
         _isLoading = false;
       });
     }
@@ -53,6 +61,8 @@ class _QRCodeScreenState extends State<QRCodeScreen> {
       body:
           _isLoading
               ? const Center(child: CircularProgressIndicator())
+              : _isAnonymous
+              ? const SignInToSharePrompt()
               : _userId == null
               ? const Center(
                 child: Text(

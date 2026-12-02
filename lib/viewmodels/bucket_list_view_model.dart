@@ -197,6 +197,8 @@ class BucketListViewModel extends BaseViewModel {
           list1[i].complete != list2[i].complete ||
           list1[i].details != list2[i].details ||
           list1[i].shareable != list2[i].shareable ||
+          list1[i].localOnly != list2[i].localOnly ||
+          list1[i].isSyncedWithFirebase != list2[i].isSyncedWithFirebase ||
           list1[i].image != list2[i].image) {
         return false;
       }
@@ -225,6 +227,9 @@ class BucketListViewModel extends BaseViewModel {
           list1[i]['complete'] != list2[i]['complete'] ||
           list1[i]['details'] != list2[i]['details'] ||
           list1[i]['shareable'] != list2[i]['shareable'] ||
+          list1[i]['localOnly'] != list2[i]['localOnly'] ||
+          list1[i]['isSyncedWithFirebase'] !=
+              list2[i]['isSyncedWithFirebase'] ||
           list1[i]['image'] != list2[i]['image']) {
         return false;
       }
@@ -342,6 +347,37 @@ class BucketListViewModel extends BaseViewModel {
       setError(e.toString());
     }
   }
+
+  /// Switch an item between backed up and Device-only. Returns after the
+  /// local write; throws if it fails so the caller can tell the user.
+  Future<void> setDeviceOnly(BucketListItem item, bool deviceOnly) =>
+      _syncService.setDeviceOnly(item, deviceOnly);
+
+  /// Back up each of [items]; one failure does not stop the others. Returns
+  /// how many were switched.
+  Future<int> backUpItems(Iterable<BucketListItem> items) async {
+    var done = 0;
+    for (final item in items) {
+      try {
+        await _syncService.setDeviceOnly(item, false);
+        done++;
+      } catch (e) {
+        debugPrint('Back up failed: ${e.runtimeType}');
+      }
+    }
+    return done;
+  }
+
+  /// True when the one-time backup notice still needs an answer.
+  Future<bool> isBackupNoticeDue() async {
+    await _syncService.ready;
+    return _syncService.backupNoticePending;
+  }
+
+  Future<void> answerBackupNotice({required bool keepPrivateOnDevice}) =>
+      _syncService.acknowledgeBackupNotice(
+        keepPrivateOnDevice: keepPrivateOnDevice,
+      );
 
   /// Toggle the completion status of a bucket list item
   Future<void> toggleItemComplete(BucketListItem item) async {

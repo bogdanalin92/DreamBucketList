@@ -16,6 +16,7 @@ class CustomTextFormField extends StatelessWidget {
   final VoidCallback? onTap;
   final bool readOnly;
   final String? hintText;
+  final int? maxLength;
 
   // FlutterFlow-style properties
   final bool showAnimation;
@@ -41,6 +42,7 @@ class CustomTextFormField extends StatelessWidget {
     this.onTap,
     this.readOnly = false,
     this.hintText,
+    this.maxLength,
 
     // FlutterFlow-style defaults
     this.showAnimation = true,
@@ -133,6 +135,7 @@ class CustomTextFormField extends StatelessWidget {
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       maxLines: maxLines,
+      maxLength: maxLength,
     );
 
     // Apply FlutterFlow-style animation if enabled

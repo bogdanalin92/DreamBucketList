@@ -9,6 +9,9 @@ import 'widgets/universal_image.dart';
 import 'widgets/custom_text_form_field.dart';
 import 'widgets/optimized_filter_chip.dart';
 import 'providers/auth_provider.dart';
+import 'constants/input_limits.dart';
+import 'widgets/backup_options.dart';
+import 'widgets/local_only_badge.dart';
 import 'constants/tag_constants.dart'; // Import tag constants
 
 class ViewItemBucket extends StatefulWidget {
@@ -26,6 +29,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
   late TextEditingController detailsController;
   late bool isComplete;
   late bool isShareable; // Add shareable state
+  late bool _deviceOnly; // account users only
   late List<String> _selectedTags; // For storing selected tags
   bool _isEditMode = false;
   bool _isUploadingImage = false;
@@ -50,6 +54,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     );
     isComplete = widget.bucketlistitem.complete;
     isShareable = widget.bucketlistitem.shareable; // Initialize shareable state
+    _deviceOnly = widget.bucketlistitem.localOnly;
     _selectedTags = List<String>.from(
       widget.bucketlistitem.tags,
     ); // Initialize selected tags
@@ -70,6 +75,10 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     setState(() {
       if (_selectedTags.contains(tagId)) {
         _selectedTags.remove(tagId);
+      } else if (_selectedTags.length >= maxTags) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You can add up to $maxTags tags')),
+        );
       } else {
         _selectedTags.add(tagId);
       }
@@ -174,9 +183,15 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     FocusScope.of(context).unfocus();
 
     final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final original = widget.bucketlistitem;
+    final isAnonymous = context.read<AuthProvider>().isAnonymous;
+    // Sharing needs a backed-up dream, so turning it on also ends Device-only.
+    final deviceOnly = !isAnonymous && _deviceOnly && !isShareable;
+    final shareable = isShareable && !deviceOnly && !isAnonymous;
 
     // Show immediate feedback
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       const SnackBar(
         content: Text('Saving changes...'),
         duration: Duration(seconds: 1),
@@ -199,7 +214,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
       details: details.isEmpty ? null : details,
       clearDetails: details.isEmpty,
       complete: isComplete,
-      shareable: isShareable,
+      shareable: shareable,
       tags: List<String>.from(
         _selectedTags,
       ), // Ensure we create a new list from _selectedTags
@@ -210,19 +225,40 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
       Navigator.pop(context);
     }
 
-    // Perform the update in the background
+    // Perform the update in the background. The content edit is saved even
+    // if the backup switch fails, so the user's text is never lost.
+    var backupSwitchFailed = false;
+    if (!isAnonymous && deviceOnly != original.localOnly) {
+      try {
+        await viewModel.setDeviceOnly(original, deviceOnly);
+      } catch (_) {
+        backupSwitchFailed = true;
+      }
+    }
     try {
       await viewModel.updateBucketListItem(updatedItem);
-    } catch (e) {
-      // If there's an error, show it to the user
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (backupSwitchFailed) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Saved, but the backup setting could not change.'),
+          ),
+        );
+      } else if (original.localOnly && !deviceOnly && !isAnonymous) {
+        messenger.showSnackBar(
           SnackBar(
-            content: Text('Error saving changes: ${e.toString()}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            content: Text(
+              shareable
+                  ? 'This dream is now backed up so others can see it.'
+                  : 'This dream is now backed up.',
+            ),
           ),
         );
       }
+    } catch (e) {
+      // If there's an error, show it to the user
+      messenger.showSnackBar(
+        SnackBar(content: Text('Error saving changes: ${e.toString()}')),
+      );
     }
   }
 
@@ -299,6 +335,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isAnonymous = context.watch<AuthProvider>().isAnonymous;
     return PopScope(
       canPop: true,
       onPopInvoked: (didPop) {
@@ -446,6 +483,13 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                               color: theme.colorScheme.onSurface,
                             ),
                           ),
+                          if (widget.bucketlistitem.localOnly) ...[
+                            const SizedBox(height: 8),
+                            const Align(
+                              alignment: Alignment.centerLeft,
+                              child: LocalOnlyBadge(),
+                            ),
+                          ],
                           if (widget.bucketlistitem.price != null) ...[
                             Row(
                               children: [
@@ -610,6 +654,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                             controller: itemController,
                             labelText: 'Dream Title',
                             prefixIcon: Icons.star_outline,
+                            maxLength: maxTitleLength,
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
                                 return 'Please enter your dream';
@@ -682,6 +727,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                             labelText: 'Description (optional)',
                             prefixIcon: Icons.description_outlined,
                             maxLines: 3,
+                            maxLength: maxDetailsLength,
                             alignLabelWithHint: true,
                           ),
                           const SizedBox(height: 24),
@@ -786,11 +832,14 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                                   children: [
                                     IconButton(
                                       onPressed:
-                                          _isUploadingImage
+                                          _isUploadingImage || isAnonymous
                                               ? null
                                               : () {
                                                 setState(() {
                                                   isShareable = !isShareable;
+                                                  if (isShareable) {
+                                                    _deviceOnly = false;
+                                                  }
                                                 });
                                               },
                                       icon: Icon(
@@ -802,7 +851,10 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                                                 ? theme.colorScheme.primary
                                                 : theme.colorScheme.outline,
                                       ),
-                                      tooltip: 'Make shareable',
+                                      tooltip:
+                                          isAnonymous
+                                              ? 'Sign in with an account to share'
+                                              : 'Make shareable',
                                     ),
                                     IconButton(
                                       onPressed: () {
@@ -813,16 +865,8 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                                                 title: const Text(
                                                   'Shareable Dream',
                                                 ),
-                                                content: Consumer<AuthProvider>(
-                                                  builder: (
-                                                    context,
-                                                    authProvider,
-                                                    _,
-                                                  ) {
-                                                    String content =
-                                                        'Allow sharing this dream through QR code with others.';
-                                                    return Text(content);
-                                                  },
+                                                content: const Text(
+                                                  'Anyone with your share code can see this dream, including its photo.',
                                                 ),
                                                 actions: [
                                                   TextButton(
@@ -847,6 +891,15 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                                 ),
                               ),
                             ],
+                          ),
+                          BackupOptions(
+                            isAnonymous: isAnonymous,
+                            deviceOnly: _deviceOnly,
+                            onDeviceOnlyChanged:
+                                (v) => setState(() {
+                                  _deviceOnly = v;
+                                  if (v) isShareable = false;
+                                }),
                           ),
                         ],
 

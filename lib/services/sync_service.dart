@@ -450,7 +450,8 @@ class SyncService {
       }
     }
     await prefs.setBool(_shownKey(account.uid), true);
-    await syncNow();
+    // Firestore writes do not acknowledge offline: never make the UI wait.
+    unawaited(syncNow());
   }
 
   /// Backed-up items with changes the cloud has not received yet.

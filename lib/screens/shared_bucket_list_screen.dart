@@ -6,6 +6,7 @@ import 'package:bucketlist/screens/qr_scanner_screen.dart';
 import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/utils/qr_scanner_util.dart';
 import 'package:bucketlist/widgets/shared_empty_state.dart';
+import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -363,6 +364,9 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
   }
 
   Widget _buildMySharedTab() {
+    if (_firebaseService.currentUser?.isAnonymous ?? false) {
+      return const SignInToSharePrompt();
+    }
     return Column(
       children: [
         Padding(

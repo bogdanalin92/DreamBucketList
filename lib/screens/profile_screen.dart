@@ -431,8 +431,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 16),
             Text(
               authProvider.isAnonymous
-                  ? 'You are currently signed in anonymously. Dreams you share are uploaded so others can see them. Other dreams stay on this phone.'
-                  : 'You are signed in with your email address. Dreams you share are stored in your account. Other dreams stay on this phone.',
+                  ? 'You are not signed in to an account. Your dreams stay on this phone only. Sign in to back them up and share them.'
+                  : 'You are signed in with your email address. Your dreams are backed up to your account one way, so you can restore them on a new phone. Dreams kept on this device only are not backed up.',
               style: const TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 16),

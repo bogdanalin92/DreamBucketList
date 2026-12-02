@@ -26,6 +26,7 @@ class FakeFirebase implements FirebaseServiceInterface {
   User? user;
   bool offline = false;
   bool holdUpserts = false;
+  Completer<void>? fetchGate;
   Completer<void>? authGate;
   final heldUpserts = <Completer<void>>[];
   final upserts = <BucketListItem>[];
@@ -72,6 +73,7 @@ class FakeFirebase implements FirebaseServiceInterface {
 
   @override
   Future<List<BucketListItem>> fetchAccountItems() async {
+    await fetchGate?.future;
     if (offline) throw Exception('offline');
     return remote.values.toList();
   }
@@ -368,6 +370,39 @@ void main() {
     await settle();
     expect(sync.canBackup, isTrue);
     expect(fb.upserts.map((i) => i.id).toSet(), {'p', 'new'});
+  });
+
+  test('notice keep-private option marks unshared items device-only', () async {
+    await start(
+      _User(acc),
+      local: [
+        dream('private', synced: false, hasRemoteCopy: false),
+        dream('shared', synced: false, hasRemoteCopy: false, shareable: true),
+      ],
+      v1: true,
+    );
+    expect(sync.backupNoticePending, isTrue);
+    await sync.acknowledgeBackupNotice(keepPrivateOnDevice: true);
+    await settle();
+    expect((await stored('private'))!.localOnly, isTrue);
+    expect((await stored('shared'))!.localOnly, isFalse);
+    expect(sync.backupNoticePending, isFalse);
+    expect(fb.upserts.map((i) => i.id), ['shared']);
+  });
+
+  test('acknowledging the notice does not wait for the network', () async {
+    await start(
+      _User(acc),
+      local: [dream('p', synced: false, hasRemoteCopy: false)],
+      v1: true,
+    );
+    fb.fetchGate = Completer<void>(); // offline: the fetch never answers
+    await sync
+        .acknowledgeBackupNotice(keepPrivateOnDevice: false)
+        .timeout(const Duration(seconds: 1));
+    expect(sync.backupNoticePending, isFalse);
+    fb.fetchGate!.complete();
+    await settle();
   });
 
   test('a tombstone created now is not swept by the 30-day rule', () async {
