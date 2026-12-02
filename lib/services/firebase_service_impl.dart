@@ -66,16 +66,28 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
     }
   }
 
-  /// Value for the Firestore `image` field: local files are uploaded and
-  /// replaced by a cloud image marker.
-  Future<String?> _cloudImage(BucketListItem item) async {
-    final image = item.image;
-    if (!LocalImageService().isLocalPath(image)) return image;
-    return CloudImageService().upload(
-      itemId: item.id,
-      userId: item.userId,
-      localPath: image!,
-    );
+  late final CloudImageService _images = CloudImageService.using(_firestore);
+
+  /// Writes [ref]; with [deleteImageOf] the image document goes in the same
+  /// batch, so the item and its photo never disagree.
+  Future<void> _write(
+    DocumentReference<Map<String, dynamic>> ref, {
+    Map<String, dynamic>? data,
+    String? deleteImageOf,
+  }) async {
+    if (deleteImageOf == null) {
+      await ref.set(data!, SetOptions(merge: true));
+      return;
+    }
+    final batch = _firestore.batch();
+    if (data == null) {
+      batch.delete(ref);
+    } else {
+      batch.set(ref, data, SetOptions(merge: true));
+    }
+    batch.delete(_images.imageRef(deleteImageOf));
+    await batch.commit();
+    await _images.forgetUploaded(deleteImageOf);
   }
 
   @override
@@ -86,32 +98,50 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
     }
 
     try {
-      String? image;
+      var image = item.image;
+      // A tombstone must not leave its photo readable; a photo the user does
+      // not (or no longer) allow in the cloud is removed with the same write.
+      // Failures are retried on the next sync.
+      var deleteImage = item.isDeleted;
       if (item.isDeleted) {
-        // Not best effort: a tombstone must not leave its photo readable;
-        // a failure here is retried on the next sync.
-        await CloudImageService().delete(item.id);
-      } else {
-        image = await _cloudImage(item);
+        image = null;
+      } else if (LocalImageService().isLocalPath(image)) {
+        // Before the item write: the item never points at a missing image.
+        image = await _images.upload(
+          itemId: item.id,
+          userId: item.userId,
+          localPath: image!,
+          shareable: item.shareable,
+        );
+        deleteImage = image == null;
+      }
+      // The photo was removed or replaced by a link: drop what this device uploaded.
+      if (!CloudImageService.isCloudImage(image) &&
+          await _images.hasUploaded(item.id)) {
+        deleteImage = true;
       }
       // Explicit fields only: local flags (localOnly, hasRemoteCopy,
       // removeFromBackup, isSyncedWithFirebase) never reach Firestore.
-      await _firestore.collection(collectionName).doc(item.id).set({
-        'userId': item.userId,
-        'item': item.item,
-        'price': item.price,
-        'details': item.details,
-        'complete': item.complete,
-        'shareable': item.isDeleted ? false : item.shareable,
-        'image': image,
-        'isDeleted': item.isDeleted,
-        // Client time: the device is the source of truth for edit order.
-        'lastModified': Timestamp.fromDate(
-          item.lastModified ?? DateTime.now().toUtc(),
-        ),
-        'timestamp': FieldValue.serverTimestamp(),
-        'tags': item.tags,
-      }, SetOptions(merge: true));
+      await _write(
+        _firestore.collection(collectionName).doc(item.id),
+        deleteImageOf: deleteImage ? item.id : null,
+        data: {
+          'userId': item.userId,
+          'item': item.item,
+          'price': item.price,
+          'details': item.details,
+          'complete': item.complete,
+          'shareable': item.isDeleted ? false : item.shareable,
+          'image': image,
+          'isDeleted': item.isDeleted,
+          // Client time: the device is the source of truth for edit order.
+          'lastModified': Timestamp.fromDate(
+            item.lastModified ?? DateTime.now().toUtc(),
+          ),
+          'timestamp': FieldValue.serverTimestamp(),
+          'tags': item.tags,
+        },
+      );
       await publishSharedItems();
     } catch (e) {
       debugPrint('Error upserting bucket list item: ${e.runtimeType}');
@@ -141,15 +171,11 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         throw Exception('User is not authenticated');
       }
 
-      // Best effort: a leftover image must not block deleting the item.
-      try {
-        await CloudImageService().delete(id);
-      } catch (e) {
-        debugPrint('Error deleting item image: ${e.runtimeType}');
-      }
-
       // Deleting a missing document succeeds, so no existence check is needed.
-      await _firestore.collection(collectionName).doc(id).delete();
+      await _write(
+        _firestore.collection(collectionName).doc(id),
+        deleteImageOf: id,
+      );
       debugPrint('Document successfully deleted from Firestore');
       await publishSharedItems();
     } catch (e) {

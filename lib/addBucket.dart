@@ -108,7 +108,11 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     });
 
     try {
-      final imagePath = await ImagePickerHelper.pickImage(context);
+      final imagePath = await ImagePickerHelper.pickImage(
+        context,
+        warnIfTooLarge:
+            !context.read<AuthProvider>().isAnonymous && !_deviceOnly,
+      );
       if (imagePath != null) {
         setState(() {
           _imageUrlController.text = imagePath;

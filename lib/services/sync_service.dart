@@ -9,6 +9,7 @@ import '../models/bucket_list_item.dart';
 import 'cloud_image_service.dart';
 import 'interfaces/firebase_service_interface.dart';
 import 'interfaces/local_storage_service_interface.dart';
+import 'local_image_service.dart';
 import 'sync/reconcile.dart';
 
 /// Local-first, one-way per-item backup (docs/adr/0001-one-way-per-item-backup.md).
@@ -456,6 +457,30 @@ class SyncService {
     }
     await prefs.setBool(_shownKey(account.uid), true);
     // Firestore writes do not acknowledge offline: never make the UI wait.
+    unawaited(syncNow());
+  }
+
+  /// The photo backup consent changed: queue every backed-up item with a local
+  /// photo so the next sync uploads it, or removes it from the cloud.
+  /// Returns at once; never awaits the network.
+  Future<void> photoBackupChanged() async {
+    await ready;
+    final account = _account;
+    if (account == null) return;
+    for (final item in await _local.getBucketListItems()) {
+      if (item.userId != account.uid ||
+          item.localOnly ||
+          !LocalImageService().isLocalPath(item.image)) {
+        continue;
+      }
+      await _local.modifyItem(
+        item.id,
+        (c) =>
+            c.isDeleted || c.localOnly || c.isSyncedWithFirebase == false
+                ? c
+                : c.copyWith(isSyncedWithFirebase: false),
+      );
+    }
     unawaited(syncNow());
   }
 

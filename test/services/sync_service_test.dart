@@ -184,6 +184,25 @@ Future<BucketListItem?> stored(String id) async {
 void main() {
   tearDown(() => sync.dispose());
 
+  test(
+    'photo consent change re-pushes only items with a local photo',
+    () async {
+      await start(
+        _User(acc),
+        local: [
+          dream('a').copyWith(image: '/data/images/p.jpg'),
+          dream('b'),
+          dream('c').copyWith(image: '/data/images/q.jpg', localOnly: true),
+        ],
+        remote: [dream('a'), dream('b')],
+      );
+      expect(fb.upserts, isEmpty);
+      await sync.photoBackupChanged();
+      await settle();
+      expect(fb.upserts.map((i) => i.id), ['a']);
+    },
+  );
+
   test('add while offline saves locally immediately', () async {
     await start(_User(acc));
     fb.holdUpserts = true; // upload never completes

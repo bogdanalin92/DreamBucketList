@@ -15,12 +15,18 @@ class CloudImageService {
   static const String _prefix = 'firestore-image:';
   static const String collection = 'item_images';
 
-  /// Firestore documents are limited to 1 MiB; keep headroom for other fields.
-  static const int maxBytes = 900 * 1024;
+  /// Must match the `item_images` limit in firestore.rules.
+  static const int maxBytes = 716800;
 
   static final CloudImageService _instance = CloudImageService._internal();
   factory CloudImageService() => _instance;
-  CloudImageService._internal();
+  CloudImageService._internal() : _firestore = null;
+
+  /// Uses [firestore] instead of the default instance (tests, injected services).
+  CloudImageService.using(FirebaseFirestore firestore) : _firestore = firestore;
+
+  final FirebaseFirestore? _firestore;
+  FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
   final Map<String, Future<File>> _downloads = {};
 
@@ -46,31 +52,62 @@ class CloudImageService {
     return remote == null || sameImage ? local : remote;
   }
 
+  DocumentReference<Map<String, dynamic>> imageRef(String itemId) =>
+      _db.collection(collection).doc(itemId);
+
+  /// Photos upload only with the backup consent. The legacy consent was given
+  /// when private photos always stayed on the device, so it covers shared
+  /// items only.
+  static bool mayUpload(PreferencesService prefs, {required bool shareable}) =>
+      prefs.getPhotoBackupConsent() || (prefs.getPhotoConsent() && shareable);
+
   /// Uploads [localPath] for [itemId] and returns its marker, or null when the
-  /// user has not consented to cloud photos or the image cannot be shared.
+  /// photo must not (or cannot) be in the cloud: no consent, missing file or
+  /// over [maxBytes]. An unchanged photo is not uploaded again.
   Future<String?> upload({
     required String itemId,
     required String userId,
     required String localPath,
+    required bool shareable,
   }) async {
     final prefs = await PreferencesService.getInstance();
-    if (!prefs.getPhotoConsent()) return null;
+    if (!mayUpload(prefs, shareable: shareable)) return null;
+
+    final version = versionOf(localPath);
+    if (prefs.getUploadedImageVersion(itemId) == version) {
+      return markerFor(itemId, version);
+    }
 
     final file = File(localPath);
     if (!await file.exists()) return null;
     final bytes = await file.readAsBytes();
     if (bytes.length > maxBytes) {
-      debugPrint('Image too large to share; syncing item without it');
+      debugPrint('Image too large to back up; syncing item without it');
       return null;
     }
 
-    await FirebaseFirestore.instance.collection(collection).doc(itemId).set({
+    await imageRef(itemId).set({
       'userId': userId,
       'data': Blob(bytes),
       'updatedAt': FieldValue.serverTimestamp(),
     });
-    return markerFor(itemId, versionOf(localPath));
+    await prefs.setUploadedImageVersion(itemId, version);
+    return markerFor(itemId, version);
   }
+
+  /// This device uploaded a photo for [itemId] that may still be in the cloud.
+  Future<bool> hasUploaded(String itemId) async =>
+      (await PreferencesService.getInstance()).getUploadedImageVersion(
+        itemId,
+      ) !=
+      null;
+
+  /// Call after the image document was deleted, so a later upload is not skipped.
+  Future<void> forgetUploaded(String itemId) async =>
+      (await PreferencesService.getInstance()).setUploadedImageVersion(
+        itemId,
+        null,
+      );
 
   /// Returns a cached file for [marker], downloading it once if needed.
   Future<File> resolve(String marker) {
@@ -89,11 +126,7 @@ class CloudImageService {
     final file = File('${dir.path}/cloud_images/$name.jpg');
     if (await file.exists()) return file;
 
-    final doc =
-        await FirebaseFirestore.instance
-            .collection(collection)
-            .doc(itemIdOf(marker))
-            .get();
+    final doc = await imageRef(itemIdOf(marker)).get();
     final data = doc.data()?['data'];
     if (data is! Blob) throw StateError('Shared image not found');
 
@@ -104,7 +137,4 @@ class CloudImageService {
   /// Copies the image behind [marker] into permanent local storage.
   Future<String> saveLocally(String marker) async =>
       LocalImageService().saveLocalImage(await resolve(marker));
-
-  Future<void> delete(String itemId) =>
-      FirebaseFirestore.instance.collection(collection).doc(itemId).delete();
 }

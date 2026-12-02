@@ -163,7 +163,11 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     });
 
     try {
-      final imageUrl = await ImagePickerHelper.pickImage(context);
+      final imageUrl = await ImagePickerHelper.pickImage(
+        context,
+        warnIfTooLarge:
+            !context.read<AuthProvider>().isAnonymous && !_deviceOnly,
+      );
 
       if (imageUrl != null) {
         setState(() {

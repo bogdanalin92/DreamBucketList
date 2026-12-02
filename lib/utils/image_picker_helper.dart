@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../services/cloud_image_service.dart';
 import '../services/local_image_service.dart';
 
 class ImagePickerHelper {
@@ -100,7 +101,13 @@ class ImagePickerHelper {
   /// Picks an image from gallery or camera and stores it on the device.
   /// Images of shareable items are uploaded later during sync (see
   /// CloudImageService). Returns the local path of the image.
-  static Future<String?> pickImage(BuildContext context) async {
+  ///
+  /// With [warnIfTooLarge] (a backed-up dream), tells the user when the photo
+  /// is over the cloud limit and will stay on this device.
+  static Future<String?> pickImage(
+    BuildContext context, {
+    bool warnIfTooLarge = false,
+  }) async {
     try {
       // Show dialog to choose image source
       final imageSource = await _showImageSourceDialog(context);
@@ -162,6 +169,15 @@ class ImagePickerHelper {
         // Dismiss the loading dialog
         if (context.mounted) {
           Navigator.of(context).pop();
+          if (warnIfTooLarge && fileSize > CloudImageService.maxBytes) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Photo is too large to back up; it stays on this device.',
+                ),
+              ),
+            );
+          }
         }
 
         return result;

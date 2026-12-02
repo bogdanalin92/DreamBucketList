@@ -1,5 +1,11 @@
 import 'package:bucketlist/models/bucket_list_item.dart';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:bucketlist/services/cloud_image_service.dart';
 import 'package:bucketlist/services/firebase_service_impl.dart';
+import 'package:bucketlist/services/preferences_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -19,7 +25,59 @@ class _FakeAuth implements FirebaseAuth {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _CountingFirestore extends FakeFirebaseFirestore {
+  int batches = 0;
+  @override
+  WriteBatch batch() {
+    batches++;
+    return super.batch();
+  }
+}
+
 void main() {
+  late Directory dir;
+  late PreferencesService prefs;
+  late _CountingFirestore firestore;
+  late FirebaseServiceImpl service;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await PreferencesService.getInstance();
+    await prefs.setPhotoConsent(false);
+    await prefs.setPhotoBackupConsent(false);
+    await prefs.setUploadedImageVersion('a', null);
+    dir = await Directory.current.createTemp('img_test_');
+    firestore = _CountingFirestore();
+    service = FirebaseServiceImpl(firestore: firestore, auth: _FakeAuth());
+  });
+
+  tearDown(() => dir.delete(recursive: true));
+
+  Future<String> photo({int size = 10, String name = 'v1'}) async {
+    final f = File('${dir.path}/$name.jpg')..writeAsBytesSync(Uint8List(size));
+    // isLocalPath needs a leading slash: drop a Windows drive letter.
+    return f.path.replaceAll(r'\', '/').replaceFirst(RegExp(r'^[A-Za-z]:'), '');
+  }
+
+  BucketListItem dream(
+    String? image, {
+    bool shareable = false,
+    String t = 'T',
+  }) => BucketListItem(
+    userId: 'owner',
+    id: 'a',
+    item: t,
+    shareable: shareable,
+    image: image,
+    lastModified: DateTime.utc(2026),
+  );
+
+  Future<Map<String, dynamic>?> imageDoc() async =>
+      (await firestore.collection('item_images').doc('a').get()).data();
+  Future<Object?> remoteImage() async =>
+      (await firestore.collection('bucket_list_items').doc('a').get())
+          .data()!['image'];
+
   test('upsert writes client lastModified', () async {
     final firestore = FakeFirebaseFirestore();
     final service = FirebaseServiceImpl(
@@ -54,5 +112,119 @@ void main() {
     final fetched = await service.fetchAccountItems();
     expect(fetched.single.id, 'a');
     expect(fetched.single.lastModified!.toUtc(), edited);
+  });
+
+  group('photo backup', () {
+    test('upload stores blob with owner', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      final doc = await imageDoc();
+      expect(doc!['userId'], 'owner');
+      expect((doc['data'] as Blob).bytes.length, 10);
+      expect(doc.keys.toSet(), {'userId', 'data', 'updatedAt'});
+      expect(await remoteImage(), CloudImageService.markerFor('a', 'v1'));
+    });
+
+    test('oversize photo syncs the item without it, writes nothing', () async {
+      await prefs.setPhotoBackupConsent(true);
+      final path = await photo(size: CloudImageService.maxBytes + 1);
+      await service.upsertBucketListItem(dream(path));
+      expect(await imageDoc(), isNull);
+      expect(await remoteImage(), isNull);
+    });
+
+    test('legacy consent uploads shared but not private photos', () async {
+      await prefs.setPhotoConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      expect(await imageDoc(), isNull);
+      expect(await remoteImage(), isNull);
+      await service.upsertBucketListItem(dream(await photo(), shareable: true));
+      expect(await imageDoc(), isNotNull);
+    });
+
+    test('no consent never uploads', () async {
+      await service.upsertBucketListItem(dream(await photo(), shareable: true));
+      expect(await imageDoc(), isNull);
+    });
+
+    test('unchanged photo is not re-uploaded on item edit', () async {
+      await prefs.setPhotoBackupConsent(true);
+      final path = await photo();
+      await service.upsertBucketListItem(dream(path));
+      await firestore.collection('item_images').doc('a').set({
+        'userId': 'owner',
+        'data': Blob(Uint8List.fromList([9])),
+        'updatedAt': Timestamp.now(),
+      });
+      await service.upsertBucketListItem(dream(path, t: 'renamed'));
+      expect((((await imageDoc())!['data']) as Blob).bytes, [9]);
+      expect(await remoteImage(), CloudImageService.markerFor('a', 'v1'));
+    });
+
+    test('a replaced photo is uploaded again', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      await service.upsertBucketListItem(
+        dream(await photo(size: 20, name: 'v2')),
+      );
+      expect(((await imageDoc())!['data'] as Blob).bytes.length, 20);
+      expect(await remoteImage(), CloudImageService.markerFor('a', 'v2'));
+    });
+
+    test(
+      'gate-off upsert nulls image and deletes the doc in one batch',
+      () async {
+        await prefs.setPhotoBackupConsent(true);
+        final path = await photo();
+        await service.upsertBucketListItem(dream(path));
+        expect(await imageDoc(), isNotNull);
+        await prefs.setPhotoBackupConsent(false);
+        firestore.batches = 0;
+        await service.upsertBucketListItem(dream(path));
+        expect(firestore.batches, 1);
+        expect(await imageDoc(), isNull);
+        expect(await remoteImage(), isNull);
+        // re-enabling uploads again (the version record was cleared)
+        await prefs.setPhotoBackupConsent(true);
+        await service.upsertBucketListItem(dream(path));
+        expect(await imageDoc(), isNotNull);
+      },
+    );
+
+    test('removing the photo deletes the uploaded image', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      await service.upsertBucketListItem(dream(null));
+      expect(await imageDoc(), isNull);
+      expect(await remoteImage(), isNull);
+    });
+
+    test('item without a photo issues no image delete batch', () async {
+      firestore.batches = 0;
+      await service.upsertBucketListItem(dream(null));
+      expect(firestore.batches, 0);
+    });
+
+    test('tombstone deletes the item image in one batch', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      firestore.batches = 0;
+      await service.upsertBucketListItem(dream(null).copyWith(isDeleted: true));
+      expect(firestore.batches, 1);
+      expect(await imageDoc(), isNull);
+    });
+
+    test('deleteBucketListItem removes item and image in one batch', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      firestore.batches = 0;
+      await service.deleteBucketListItem('a');
+      expect(firestore.batches, 1);
+      expect(await imageDoc(), isNull);
+      expect(
+        (await firestore.collection('bucket_list_items').doc('a').get()).exists,
+        isFalse,
+      );
+    });
   });
 }
