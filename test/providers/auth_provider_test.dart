@@ -3,6 +3,7 @@
 // make a profile read fail; fake_cloud_firestore cannot inject a failing get.
 
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:bucketlist/models/bucket_list_item.dart';
 import 'package:bucketlist/providers/auth_provider.dart';
@@ -37,6 +38,7 @@ class _Auth implements AuthServiceInterface {
   _Auth(this.user);
   User? user;
   bool failSignOut = false;
+  bool failDelete = false;
   final changes = StreamController<User?>.broadcast();
   @override
   User? get currentUser => user;
@@ -45,6 +47,12 @@ class _Auth implements AuthServiceInterface {
   @override
   Future<void> signOut() async {
     if (failSignOut) throw Exception('boom');
+    user = _User('anon', isAnonymous: true);
+  }
+
+  @override
+  Future<void> deleteAccount({required String password}) async {
+    if (failDelete) throw const AccountDeletionException('wrong-password');
     user = _User('anon', isAnonymous: true);
   }
 
@@ -155,6 +163,7 @@ void main() {
     bool hang = false,
     bool failSync = false,
     List<BucketListItem> items = const [],
+    Future<void> Function()? deleteImages,
   }) async {
     SharedPreferences.setMockInitialValues({});
     storage = await LocalStorageService.create();
@@ -168,6 +177,7 @@ void main() {
       firestore: FakeFirebaseFirestore(),
       localStorage: storage,
       syncService: _Sync(storage, hang: hang, fail: failSync),
+      deleteDeviceImages: deleteImages ?? () async {},
     );
   }
 
@@ -265,6 +275,62 @@ void main() {
     expect(all['p']!.localOnly, isFalse);
     expect(all['sw']!.userId, acc);
     expect(all['sw']!.removeFromBackup, isTrue);
+  });
+
+  group('deleteAccount', () {
+    final items = [
+      dream('a'),
+      dream('gone', isDeleted: true),
+      dream('dev', userId: 'local', localOnly: true, hasRemoteCopy: false),
+    ];
+
+    test('with delete-local option clears device', () async {
+      var imagesDeleted = 0;
+      final p = await make(
+        items: items,
+        deleteImages: () async => imagesDeleted++,
+      );
+      await p.deleteAccount(password: 'pw', deleteLocal: true);
+      expect(await storage.getAllItemsIncludingDeleted(), isEmpty);
+      expect(imagesDeleted, 1);
+    });
+
+    test('without option keeps items device-only', () async {
+      var imagesDeleted = 0;
+      final p = await make(
+        items: items,
+        deleteImages: () async => imagesDeleted++,
+      );
+      await p.deleteAccount(password: 'pw');
+      final all = await storage.getAllItemsIncludingDeleted();
+      expect(all.map((i) => i.id).toSet(), {'a', 'gone', 'dev'});
+      expect(all.every((i) => i.localOnly && i.userId == 'local'), isTrue);
+      expect(imagesDeleted, 0);
+    });
+
+    test('failed account deletion leaves items untouched', () async {
+      var imagesDeleted = 0;
+      final p = await make(
+        items: items,
+        deleteImages: () async => imagesDeleted++,
+      );
+      auth.failDelete = true;
+      await expectLater(
+        p.deleteAccount(password: 'pw', deleteLocal: true),
+        throwsA(isA<AccountDeletionException>()),
+      );
+      expect(await storage.getAllItemsIncludingDeleted(), hasLength(3));
+      expect(imagesDeleted, 0);
+    });
+
+    test('a photo deletion error does not fail the deletion', () async {
+      final p = await make(
+        items: items,
+        deleteImages: () async => throw const FileSystemException('x'),
+      );
+      await p.deleteAccount(password: 'pw', deleteLocal: true);
+      expect(await storage.getAllItemsIncludingDeleted(), isEmpty);
+    });
   });
 
   test('profile fallback uses merge and does not reset consent', () async {

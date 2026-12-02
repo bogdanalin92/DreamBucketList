@@ -13,6 +13,9 @@ class LocalImageService {
 
   LocalImageService._internal();
 
+  Future<String> _imagesPath() async =>
+      '${(await getApplicationDocumentsDirectory()).path}/bucket_list_images';
+
   /// Saves an image file to local storage and returns the local path
   Future<String> saveLocalImage(File imageFile) async {
     if (kIsWeb) {
@@ -20,8 +23,7 @@ class LocalImageService {
     }
 
     try {
-      final Directory appDir = await getApplicationDocumentsDirectory();
-      final String imagesDir = '${appDir.path}/bucket_list_images';
+      final String imagesDir = await _imagesPath();
 
       // Create the directory if it doesn't exist
       final directory = Directory(imagesDir);
@@ -60,5 +62,12 @@ class LocalImageService {
     } catch (e) {
       debugPrint('Error deleting local image: ${e.runtimeType}');
     }
+  }
+
+  /// Deletes every stored photo (the user chose to wipe this device).
+  Future<void> deleteAllLocalImages() async {
+    if (kIsWeb) return;
+    final dir = Directory(await _imagesPath());
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 }

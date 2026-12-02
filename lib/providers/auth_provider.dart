@@ -8,6 +8,7 @@ import '../services/interfaces/auth_service_interface.dart';
 import '../services/interfaces/local_storage_service_interface.dart';
 import '../services/account_deletion.dart';
 import '../services/cloud_image_service.dart';
+import '../services/local_image_service.dart';
 import '../models/user_model.dart';
 
 /// Provider for authentication state and operations
@@ -21,6 +22,7 @@ class AuthProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore;
   final LocalStorageServiceInterface? _localStorage;
   final SyncService? _syncService;
+  final Future<void> Function() _deleteDeviceImages;
   User? _user;
   UserModel? _userModel;
   bool _isLoading = false;
@@ -33,7 +35,9 @@ class AuthProvider extends ChangeNotifier {
     FirebaseFirestore? firestore,
     LocalStorageServiceInterface? localStorage,
     SyncService? syncService,
-  }) : _authService = authService,
+    Future<void> Function()? deleteDeviceImages,
+  }) : _deleteDeviceImages = deleteDeviceImages ?? _deleteAllDeviceImages,
+       _authService = authService,
        _syncService = syncService,
        _firestoreService = firestoreService,
        _localStorage = localStorage,
@@ -343,17 +347,28 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  static Future<void> _deleteAllDeviceImages() async {
+    await LocalImageService().deleteAllLocalImages();
+    await CloudImageService().clearCache();
+  }
+
   /// Deletes the signed-in email account and its cloud data. Dreams stay on
-  /// this phone as private items of the new anonymous user. Throws
+  /// this phone as private items of the new anonymous user, or are removed
+  /// with their photos when [deleteLocal] is set. Throws
   /// [AccountDeletionException]; on failure no local item is removed.
-  Future<void> deleteAccount({required String password}) async {
+  Future<void> deleteAccount({
+    required String password,
+    bool deleteLocal = false,
+  }) async {
     final storage = _localStorage;
     if (storage == null) throw const AccountDeletionException('unknown');
 
     // Cloud photos become local files first; harmless if a later step fails.
+    // Pointless when everything on the device is about to be deleted.
     try {
       final items = await storage.getBucketListItems();
-      if (items.any((i) => CloudImageService.isCloudImage(i.image))) {
+      if (!deleteLocal &&
+          items.any((i) => CloudImageService.isCloudImage(i.image))) {
         await storage.saveBucketListItems(
           await localizeCloudImages(items, CloudImageService().saveLocally),
         );
@@ -373,10 +388,30 @@ class AuthProvider extends ChangeNotifier {
       // even if the anonymous sign-in afterwards failed.
       final current = _authService.currentUser;
       if (current?.uid != oldUid) {
-        await storage.detachAllItems();
+        if (deleteLocal) {
+          await _deleteDeviceData(storage);
+        } else {
+          await storage.detachAllItems();
+        }
         await _refreshUser();
         notifyListeners();
       }
+    }
+  }
+
+  /// The user chose to wipe the device; the account is already gone, so
+  /// nothing here may throw past the caller as a failed deletion.
+  Future<void> _deleteDeviceData(LocalStorageServiceInterface storage) async {
+    try {
+      await storage.clearBucketList();
+    } catch (e) {
+      debugPrint('Error clearing local dreams: ${e.runtimeType}');
+      await storage.detachAllItems(); // never leave items under the dead uid
+    }
+    try {
+      await _deleteDeviceImages();
+    } catch (e) {
+      debugPrint('Error deleting local photos: ${e.runtimeType}');
     }
   }
 

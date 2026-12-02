@@ -165,7 +165,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final deleted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _DeleteAccountDialog(),
+      builder: (_) => const DeleteAccountDialog(),
     );
     if (deleted != true || !mounted) return;
     context.read<UserProvider>().clearUser();
@@ -374,16 +374,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog();
+@visibleForTesting
+class DeleteAccountDialog extends StatefulWidget {
+  const DeleteAccountDialog();
 
   @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+  State<DeleteAccountDialog> createState() => DeleteAccountDialogState();
 }
 
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+class DeleteAccountDialogState extends State<DeleteAccountDialog> {
   final _password = TextEditingController();
   bool _running = false;
+  bool _deleteLocal = false;
   String? _error;
 
   static const _messages = {
@@ -410,6 +412,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
     try {
       await context.read<AuthProvider>().deleteAccount(
         password: _password.text,
+        deleteLocal: _deleteLocal,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -433,9 +436,18 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'This permanently deletes your account, your shared dreams and their photos from our servers. Your dreams stay on this phone.',
+              'This permanently deletes your account and all backed-up dreams. Your dreams stay on this phone unless you tick the box below.',
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _deleteLocal,
+              onChanged:
+                  _running ? null : (v) => setState(() => _deleteLocal = v!),
+              title: const Text('Also delete from this device'),
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: _password,
               obscureText: true,

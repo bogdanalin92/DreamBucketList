@@ -120,10 +120,19 @@ class CloudImageService {
     });
   }
 
+  Future<Directory> _cacheDir() async =>
+      Directory('${(await getTemporaryDirectory()).path}/cloud_images');
+
+  /// Deletes every cached cloud photo.
+  Future<void> clearCache() async {
+    _downloads.clear();
+    final dir = await _cacheDir();
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
   Future<File> _download(String marker) async {
-    final dir = await getTemporaryDirectory();
     final name = marker.substring(_prefix.length).replaceAll('/', '_');
-    final file = File('${dir.path}/cloud_images/$name.jpg');
+    final file = File('${(await _cacheDir()).path}/$name.jpg');
     if (await file.exists()) return file;
 
     final doc = await imageRef(itemIdOf(marker)).get();
