@@ -246,12 +246,8 @@ class ProfileCardExample extends StatelessWidget {
           ),
           // Example with avatar image URL (uncomment to use)
           // avatarImageUrl: 'https://example.com/avatar.jpg',
-          onButtonPressed: () {
-            print("Button pressed!");
-          },
-          onSolidButtonPressed: () {
-            print("Solid button pressed!");
-          },
+          onButtonPressed: () {},
+          onSolidButtonPressed: () {},
         ),
       ),
     );
