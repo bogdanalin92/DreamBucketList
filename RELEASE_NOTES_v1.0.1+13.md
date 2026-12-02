@@ -1,0 +1,1 @@
+- Shared dreams that fail to load now show a message and a Retry button instead of loading forever
