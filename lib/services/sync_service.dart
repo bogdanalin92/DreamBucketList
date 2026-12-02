@@ -26,6 +26,7 @@ class SyncService {
   final _subs = <StreamSubscription<Object?>>[];
   Future<void>? _running;
   bool _runAgain = false;
+  bool _migrated = false;
   DateTime _lastStamp = DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true);
 
   /// Completes once migration has run and the listeners are attached.
@@ -52,6 +53,23 @@ class SyncService {
         const Duration(seconds: 10),
         onTimeout: () => _firebase.currentUser,
       );
+      await _migrate(user);
+    } catch (e) {
+      debugPrint('Sync start-up failed: ${e.runtimeType}');
+    }
+    // FirebaseAuth emits the current user on listen, so this also runs the
+    // start-up restore and sync.
+    _subs.add(_firebase.authStateChanges.listen(_onAuthChanged));
+    _subs.add(
+      onlineChanges.distinct().where((online) => online).listen((_) {
+        unawaited(syncNow());
+      }),
+    );
+  }
+
+  /// Nothing uploads until this succeeds; a failure is retried by [syncNow].
+  Future<void> _migrate(User? user) async {
+    try {
       final migrated = await _local.migrateIfNeeded(
         currentUid: user?.uid,
         currentIsAnonymous: user?.isAnonymous ?? true,
@@ -64,17 +82,10 @@ class SyncService {
           await _prefs!.setBool(_pendingKey(user.uid), true);
         }
       }
+      _migrated = true;
     } catch (e) {
-      debugPrint('Sync start-up failed: ${e.runtimeType}');
+      debugPrint('Storage migration failed: ${e.runtimeType}');
     }
-    // FirebaseAuth emits the current user on listen, so this also runs the
-    // start-up restore and sync.
-    _subs.add(_firebase.authStateChanges.listen(_onAuthChanged));
-    _subs.add(
-      onlineChanges.distinct().where((online) => online).listen((_) {
-        unawaited(syncNow());
-      }),
-    );
   }
 
   void dispose() {
@@ -103,7 +114,7 @@ class SyncService {
   /// Signed in to a real account, and nothing private uploads before the
   /// backup notice is answered.
   bool get canBackup =>
-      _prefs != null && _account != null && !backupNoticePending;
+      _migrated && _prefs != null && _account != null && !backupNoticePending;
 
   /// Strictly increasing UTC time, so an edit never shares a stamp with the
   /// version being uploaded.
@@ -130,6 +141,7 @@ class SyncService {
       _local.getBucketListStream();
 
   Future<void> addBucketListItem(BucketListItem item) async {
+    await ready;
     final account = _account;
     final saved =
         account == null || item.localOnly
@@ -149,6 +161,7 @@ class SyncService {
   /// Saves [item]'s content; ownership and backup flags stay as stored
   /// ([setDeviceOnly] is the only way to change them).
   Future<void> updateBucketListItem(BucketListItem item) async {
+    await ready;
     final noAccount = _account == null;
     final saved = await _local.modifyItem(item.id, (current) {
       if (current.isDeleted) return current;
@@ -171,11 +184,16 @@ class SyncService {
   /// Items with a cloud copy become tombstones that the backup hides
   /// remotely; everything else is removed from the device.
   Future<void> deleteBucketListItem(String id) async {
+    await ready;
     final saved = await _local.modifyItem(id, (current) {
       if (current.isDeleted) return current;
+      // Unmigrated data has no reliable hasRemoteCopy: tombstone to be safe
+      // (a tombstone without a cloud doc is purged on the next sync).
       final remoteCopy =
-          current.hasRemoteCopy &&
-          (!current.localOnly || current.removeFromBackup);
+          _migrated
+              ? current.hasRemoteCopy &&
+                  (!current.localOnly || current.removeFromBackup)
+              : !current.localOnly;
       if (!remoteCopy) return null;
       return current.copyWith(
         isDeleted: true,
@@ -191,6 +209,8 @@ class SyncService {
   /// asks the next sync to delete its cloud copy and image; switching back
   /// before that happens cancels the request.
   Future<void> setDeviceOnly(BucketListItem item, bool deviceOnly) async {
+    await ready;
+    if (!_migrated) throw StateError('Storage is not ready yet');
     final current = await _local.getBucketListItem(item.id);
     if (current == null) throw StateError('Item ${item.id} not found');
     final BucketListItem? saved;
@@ -240,17 +260,27 @@ class SyncService {
     if (saved != null) _afterLocalWrite(saved);
   }
 
-  /// Starts the upload without making the caller wait for the network.
+  /// Starts a backup run without making the caller wait for the network.
+  /// Uploads always go through [syncNow] so they respect remote tombstones.
   void _afterLocalWrite(BucketListItem item) {
-    if (!canBackup) return;
-    if (item.removeFromBackup) {
+    if (canBackup && (item.removeFromBackup || !item.localOnly)) {
       unawaited(syncNow());
-    } else if (!item.localOnly) {
-      unawaited(_push(item));
     }
   }
 
-  Future<void> _push(BucketListItem item) async {
+  /// Uploads the item as stored now, not a snapshot. hasRemoteCopy is set
+  /// before the upload is issued: Firestore may queue it and land it later.
+  Future<void> _push(String id, String uid) async {
+    bool needsPush(BucketListItem c) =>
+        !c.localOnly && !c.isSyncedWithFirebase && c.userId == uid;
+    final item = await _local.modifyItem(
+      id,
+      (c) =>
+          needsPush(c) && !c.hasRemoteCopy
+              ? c.copyWith(hasRemoteCopy: true)
+              : c,
+    );
+    if (item == null || !needsPush(item)) return;
     if (await _attempt(() => _firebase.upsertBucketListItem(item))) {
       await _markSynced(item);
     }
@@ -287,6 +317,7 @@ class SyncService {
   }
 
   Future<void> _syncLoop() async {
+    await ready;
     do {
       _runAgain = false;
       try {
@@ -298,6 +329,7 @@ class SyncService {
   }
 
   Future<void> _syncOnce() async {
+    if (!_migrated) await _migrate(_firebase.currentUser);
     final account = _account;
     if (account == null || !canBackup) return;
     final List<BucketListItem> remote;
@@ -326,11 +358,8 @@ class SyncService {
         removedRemotely.add(id);
       }
     }
-    for (final id in plan.tombstoneRemote) {
-      await _push(byId[id]!);
-    }
-    for (final item in plan.push) {
-      await _push(item);
+    for (final id in [...plan.tombstoneRemote, ...plan.push.map((i) => i.id)]) {
+      await _push(id, account.uid);
     }
 
     for (final id in removedRemotely) {
@@ -377,6 +406,7 @@ class SyncService {
   Future<int> _restore({required bool manual}) async {
     final account = _account;
     if (account == null) return 0;
+    if (!_migrated) throw StateError('Storage is not ready yet');
     final remote = await _firebase.fetchAccountItems();
     if (_account?.uid != account.uid) return 0;
     final local = await _local.getAllItemsIncludingDeleted();

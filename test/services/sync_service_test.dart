@@ -26,6 +26,7 @@ class FakeFirebase implements FirebaseServiceInterface {
   User? user;
   bool offline = false;
   bool holdUpserts = false;
+  Completer<void>? authGate;
   final heldUpserts = <Completer<void>>[];
   final upserts = <BucketListItem>[];
   final deletes = <String>[];
@@ -42,7 +43,8 @@ class FakeFirebase implements FirebaseServiceInterface {
   @override
   bool get isAuthenticated => user != null;
   @override
-  Stream<User?> get authStateChanges => Stream.multi((c) {
+  Stream<User?> get authStateChanges => Stream.multi((c) async {
+    await authGate?.future; // models slow restoration of the persisted user
     c.add(user); // FirebaseAuth emits the current user on listen.
     final sub = _auth.stream.listen(c.add);
     c.onCancel = sub.cancel;
@@ -88,6 +90,23 @@ class FakeFirebase implements FirebaseServiceInterface {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FlakyStorage extends LocalStorageService {
+  FlakyStorage(super.prefs, this.migrationFailures);
+  int migrationFailures;
+
+  @override
+  Future<bool> migrateIfNeeded({
+    required String? currentUid,
+    required bool currentIsAnonymous,
+  }) async {
+    if (migrationFailures-- > 0) throw Exception('disk');
+    return super.migrateIfNeeded(
+      currentUid: currentUid,
+      currentIsAnonymous: currentIsAnonymous,
+    );
+  }
+}
+
 const acc = 'acc-uid';
 final _old = DateTime.now().toUtc().subtract(const Duration(days: 60));
 
@@ -115,7 +134,7 @@ Future<void> settle() async {
 }
 
 late FakeFirebase fb;
-late LocalStorageService storage;
+late FlakyStorage storage;
 late SyncService sync;
 late StreamController<bool> online;
 
@@ -125,14 +144,20 @@ Future<void> start(
   List<BucketListItem> local = const [],
   List<BucketListItem> remote = const [],
   bool v1 = false,
+  int migrationFailures = 0,
+  Completer<void>? authGate,
+  bool awaitReady = true,
 }) async {
   SharedPreferences.setMockInitialValues({
     'bucket_list_items': jsonEncode([for (final i in local) i.toJson()]),
     if (!v1) 'storage_schema_version': 2,
   });
-  storage = LocalStorageService(await SharedPreferences.getInstance());
+  storage = FlakyStorage(
+    await SharedPreferences.getInstance(),
+    migrationFailures,
+  );
   await storage.initialize();
-  fb = FakeFirebase(user);
+  fb = FakeFirebase(user)..authGate = authGate;
   for (final r in remote) {
     fb.remote[r.id] = r;
   }
@@ -142,6 +167,7 @@ Future<void> start(
     localStorageService: storage,
     onlineChanges: online.stream,
   );
+  if (!awaitReady) return;
   await sync.ready;
   await settle();
 }
@@ -160,6 +186,7 @@ void main() {
     await start(_User(acc));
     fb.holdUpserts = true; // upload never completes
     await sync.addBucketListItem(dream('a', synced: false));
+    await settle();
     final a = (await stored('a'))!;
     expect(a.isSyncedWithFirebase, isFalse);
     expect(a.localOnly, isFalse);
@@ -389,6 +416,7 @@ void main() {
     await start(_User(acc));
     fb.holdUpserts = true;
     await sync.addBucketListItem(dream('a', synced: false));
+    await settle();
     await sync.updateBucketListItem(
       (await stored('a'))!.copyWith(item: 'edited'),
     );
@@ -398,4 +426,134 @@ void main() {
     expect(a.item, 'edited');
     expect(a.isSyncedWithFirebase, isFalse);
   });
+
+  test(
+    'mutations before start-up finishes wait for migration and the backup notice',
+    () async {
+      final gate = Completer<void>();
+      await start(
+        _User(acc),
+        local: [
+          dream('p', synced: false, hasRemoteCopy: false),
+          dream('s', shareable: true, hasRemoteCopy: false),
+        ],
+        v1: true,
+        authGate: gate,
+        awaitReady: false,
+      );
+      final edit = sync.updateBucketListItem(
+        dream('p', synced: false).copyWith(item: 'private edit'),
+      );
+      final delete = sync.deleteBucketListItem('s');
+      gate.complete();
+      await edit;
+      await delete;
+      await settle();
+      expect(sync.backupNoticePending, isTrue);
+      expect(fb.upserts, isEmpty);
+      // Migration ran first, so the synced item is known to have a cloud copy.
+      expect((await stored('s'))!.isDeleted, isTrue);
+    },
+  );
+
+  test(
+    'failed migration keeps local writes working, never pushes, and retries',
+    () async {
+      await start(_User(acc), v1: true, migrationFailures: 1000);
+      expect(sync.canBackup, isFalse);
+      // Shared, so the backup notice does not apply after the migration.
+      await sync.addBucketListItem(dream('n', synced: false, shareable: true));
+      await settle();
+      expect((await stored('n')), isNotNull);
+      expect(fb.upserts, isEmpty);
+
+      storage.migrationFailures = 0;
+      await sync.syncNow(); // retries the migration, then backs up
+      await settle();
+      expect(sync.canBackup, isTrue);
+      expect(fb.upserts.map((i) => i.id), ['n']);
+    },
+  );
+
+  test(
+    'an edit never overwrites a remote tombstone from another device',
+    () async {
+      await start(_User(acc), local: [dream('a')]);
+      fb.remote['a'] = BucketListItem(
+        userId: acc,
+        id: 'a',
+        item: 'x',
+        isDeleted: true,
+        lastModified: DateTime.now().toUtc(),
+      );
+      await sync.updateBucketListItem(dream('a').copyWith(item: 'edited'));
+      await settle();
+      expect(fb.upserts, isEmpty);
+      expect(fb.remote['a']!.isDeleted, isTrue);
+      final a = (await stored('a'))!;
+      expect(a.localOnly, isTrue);
+      expect(a.item, 'edited');
+    },
+  );
+
+  test(
+    'a queued sync pushes the latest stored version, not a stale snapshot',
+    () async {
+      await start(_User(acc));
+      fb.holdUpserts = true;
+      await sync.addBucketListItem(dream('a', synced: false));
+      await settle();
+      await sync.updateBucketListItem(
+        (await stored('a'))!.copyWith(item: 'v2'),
+      );
+      fb.heldUpserts.first.complete();
+      await settle();
+      fb.heldUpserts.last.complete();
+      await settle();
+      expect(fb.upserts.last.item, 'v2');
+      expect(fb.remote['a']!.item, 'v2');
+      final a = (await stored('a'))!;
+      expect(a.isSyncedWithFirebase, isTrue);
+    },
+  );
+
+  test(
+    'delete while the first upload is still queued leaves a tombstone',
+    () async {
+      await start(_User(acc));
+      fb.holdUpserts = true; // real Firestore queues set() until reconnect
+      await sync.addBucketListItem(dream('a', synced: false));
+      await settle();
+      expect(fb.upserts.map((i) => i.id), ['a']);
+      await sync.deleteBucketListItem('a');
+      final t = (await stored('a'))!;
+      expect(t.isDeleted, isTrue);
+      expect(t.shareable, isFalse);
+    },
+  );
+
+  test(
+    'switching to device-only while the first upload is queued still removes it from backup',
+    () async {
+      await start(_User(acc));
+      fb.holdUpserts = true;
+      await sync.addBucketListItem(dream('a', synced: false));
+      await settle();
+      await sync.setDeviceOnly((await stored('a'))!, true);
+      final a = (await stored('a'))!;
+      expect(a.localOnly, isTrue);
+      expect(a.removeFromBackup, isTrue);
+      expect(a.userId, acc);
+
+      fb.holdUpserts = false;
+      for (final c in fb.heldUpserts) {
+        c.complete();
+      }
+      await sync.syncNow();
+      await settle();
+      expect(fb.deletes, contains('a'));
+      expect(fb.remote, isEmpty);
+      expect((await stored('a'))!.userId, 'local');
+    },
+  );
 }
