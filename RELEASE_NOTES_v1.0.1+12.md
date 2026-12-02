@@ -1,3 +1,2 @@
 - Smaller download size
 - Screens are no longer hidden behind the navigation bar on newer Android versions
-- Fixes the app not opening after the previous update

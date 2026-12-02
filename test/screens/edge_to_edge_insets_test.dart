@@ -85,4 +85,12 @@ void main() {
     await pumpQr(tester, const Size(320, 568), 1.3);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('QR content lays out in a window shorter than its padding', (
+    tester,
+  ) async {
+    // Split-screen: 100 px is less than 64 px padding + 48 px inset.
+    await pumpQr(tester, const Size(360, 100), 1);
+    expect(tester.takeException(), isNull);
+  });
 }

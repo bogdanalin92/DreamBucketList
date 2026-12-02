@@ -86,10 +86,10 @@ class QrShareContent extends StatelessWidget {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight:
-                    constraints.maxHeight -
-                    64 -
-                    MediaQuery.paddingOf(context).bottom,
+                minHeight: (constraints.maxHeight -
+                        64 -
+                        MediaQuery.paddingOf(context).bottom)
+                    .clamp(0.0, double.infinity),
               ),
               child: Center(
                 child: Column(
