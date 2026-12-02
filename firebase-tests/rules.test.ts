@@ -63,6 +63,13 @@ describe('bucket_list_items', () => {
     await seed('bucket_list_items/i1', item({ shareable: true, timestamp: Timestamp.now() }));
     await assertSucceeds(getDoc(doc(other(), 'bucket_list_items/i1')));
   });
+  it('shared legacy item without isDeleted is readable by id', async () => {
+    const { isDeleted, ...legacy } = item({ shareable: true, timestamp: Timestamp.now() });
+    await seed('bucket_list_items/i1', legacy);
+    await seed('item_images/i1', { userId: OWNER, data: bytes(1) });
+    await assertSucceeds(getDoc(doc(other(), 'bucket_list_items/i1')));
+    await assertSucceeds(getDoc(doc(other(), 'item_images/i1')));
+  });
   it('non-owner can get shared item by id', async () => {
     await seed('bucket_list_items/i1', item({ shareable: true, timestamp: Timestamp.now() }));
     await assertSucceeds(getDoc(doc(other(), 'bucket_list_items/i1')));
@@ -132,6 +139,17 @@ describe('item_images', () => {
     await assertFails(getDoc(doc(other(), 'item_images/i1')));
     await seed('bucket_list_items/i1', item({ shareable: false, timestamp: Timestamp.now() }));
     await assertFails(getDoc(doc(other(), 'item_images/i1')));
+  });
+  it("non-owner cannot create image doc for another user's item", async () => {
+    await seed('bucket_list_items/i1', item({ shareable: true, timestamp: Timestamp.now() }));
+    await assertFails(setDoc(doc(other(), 'item_images/i1'), imgDoc({ userId: OTHER })));
+  });
+  it('owner can create image doc before the item exists', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'item_images/new'), imgDoc()));
+  });
+  it('owner can create image doc for own existing item', async () => {
+    await seed('bucket_list_items/i1', item({ timestamp: Timestamp.now() }));
+    await assertSucceeds(setDoc(doc(owner(), 'item_images/i1'), imgDoc()));
   });
   it('non-owner cannot list images', async () => {
     await assertFails(getDocs(collection(other(), 'item_images')));

@@ -16,7 +16,7 @@ service cloud.firestore {
       let path = /databases/$(database)/documents/bucket_list_items/$(itemId);
       return exists(path) &&
         get(path).data.shareable == true &&
-        get(path).data.isDeleted == false;
+        get(path).data.get('isDeleted', false) == false;
     }
 
     // The 11 fields the app writes. lastModified/timestamp may be a client or
@@ -50,7 +50,8 @@ service cloud.firestore {
       // list is owner-only (queries must filter by userId); others fetch by ID.
       allow list: if signedIn() && request.auth.uid == resource.data.userId;
       allow get: if signedIn() && (request.auth.uid == resource.data.userId ||
-        (resource.data.shareable == true && resource.data.isDeleted == false));
+        (resource.data.shareable == true &&
+          resource.data.get('isDeleted', false) == false));
       allow create: if isRealUser() &&
         request.auth.uid == request.resource.data.userId &&
         validItem(request.resource.data);
@@ -67,8 +68,13 @@ service cloud.firestore {
       allow list: if signedIn() && request.auth.uid == resource.data.userId;
       allow get: if signedIn() &&
         (request.auth.uid == resource.data.userId || isSharedItem(itemId));
+      // The photo is uploaded before the item's first write, so the item may
+      // not exist yet; if it does, only its owner may create the photo slot.
       allow create: if isRealUser() &&
         request.auth.uid == request.resource.data.userId &&
+        (!exists(/databases/$(database)/documents/bucket_list_items/$(itemId)) ||
+          get(/databases/$(database)/documents/bucket_list_items/$(itemId)).data.userId
+            == request.auth.uid) &&
         validImage(request.resource.data);
       allow update: if isRealUser() &&
         request.auth.uid == resource.data.userId &&
