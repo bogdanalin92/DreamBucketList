@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -239,33 +241,12 @@ class AuthServiceImpl implements AuthServiceInterface {
                   'email': email,
                   'createdAt': FieldValue.serverTimestamp(),
                   'lastUpdated': FieldValue.serverTimestamp(),
-                });
+                }, SetOptions(merge: true));
 
             return userCredential;
-          } on FirebaseAuthException catch (e) {
-            // If email is already in use, try signing out and creating a fresh account
-            if (e.code == 'email-already-in-use') {
-              // Sign out of the anonymous account
-              await _auth.signOut();
-
-              // Create a fresh account
-              final userCredential = await _auth.createUserWithEmailAndPassword(
-                email: email,
-                password: password,
-              );
-
-              // Store initial user data in Firestore
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(userCredential.user!.uid)
-                  .set({
-                    'email': email,
-                    'createdAt': FieldValue.serverTimestamp(),
-                    'lastUpdated': FieldValue.serverTimestamp(),
-                  });
-
-              return userCredential;
-            }
+          } on FirebaseAuthException {
+            // email-already-in-use: stay signed in as the anonymous user so
+            // device items are untouched; the UI asks the user to sign in.
             // For other errors, just rethrow
             rethrow;
           }
@@ -283,7 +264,7 @@ class AuthServiceImpl implements AuthServiceInterface {
                 'email': email,
                 'createdAt': FieldValue.serverTimestamp(),
                 'lastUpdated': FieldValue.serverTimestamp(),
-              });
+              }, SetOptions(merge: true));
 
           return userCredential;
         }
@@ -313,8 +294,14 @@ class AuthServiceImpl implements AuthServiceInterface {
     return await _retryOperation(() async {
       try {
         await _auth.signOut();
-        // Ensure we have an anonymous user after sign out
-        await _ensureAuthenticated();
+        // Re-auth may retry for a long time offline: do not make sign-out wait.
+        unawaited(
+          _ensureAuthenticated().catchError(
+            (Object e) => debugPrint(
+              'Anonymous sign-in after sign-out failed: ${e.runtimeType}',
+            ),
+          ),
+        );
       } catch (e) {
         debugPrint('Error signing out: ${e.runtimeType}');
         rethrow;

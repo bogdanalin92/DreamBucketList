@@ -70,6 +70,15 @@ class UserModel {
     };
   }
 
+  /// Identity fields only: safe to merge-write when the stored profile
+  /// (privacy consent, avatar) could not be read.
+  Map<String, dynamic> identityMap() => {
+    'uid': uid,
+    'email': email,
+    'displayName': displayName,
+    'photoURL': photoURL,
+  };
+
   // Create a UserModel from a Map (from Firestore or local storage)
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(

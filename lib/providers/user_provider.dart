@@ -4,8 +4,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user_model.dart';
 
 class UserProvider extends ChangeNotifier {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
+
+  UserProvider({FirebaseFirestore? firestore, FirebaseAuth? auth})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   UserModel? _userModel;
   bool _isLoading = false;
@@ -46,9 +50,12 @@ class UserProvider extends ChangeNotifier {
       // Fallback to Firebase Auth user
       _userModel = UserModel.fromFirebaseUser(user);
 
-      // Try to save the user model to Firestore
+      // Identity fields only, merged: the stored privacy consent is unknown.
       try {
-        await saveUserModel(_userModel!);
+        await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .set(_userModel!.identityMap(), SetOptions(merge: true));
       } catch (saveError) {
         debugPrint(
           'Error saving fallback user model: ${saveError.runtimeType}',

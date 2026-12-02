@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:bucketlist/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'privacy_security_screen.dart';
@@ -50,9 +51,15 @@ class _SignupScreenState extends State<SignupScreen> {
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
+      final message =
+          e is FirebaseAuthException && e.code == 'email-already-in-use'
+              ? 'This email already has an account. Sign in instead — '
+                  'items on this device stay here.'
+              : 'Could not create the account. Check your details and '
+                  'connection, then try again.';
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

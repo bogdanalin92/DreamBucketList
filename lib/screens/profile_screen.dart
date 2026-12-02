@@ -103,7 +103,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       onPressed: () async {
         final authProvider = Provider.of<AuthProvider>(context, listen: false);
-        await authProvider.signOut();
+        final messenger = ScaffoldMessenger.of(context);
+        try {
+          final kept = await authProvider.signOut();
+          if (kept > 0) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  kept == 1
+                      ? "1 dream wasn't backed up and stays on this phone only."
+                      : "$kept dreams weren't backed up and stay on this phone only.",
+                ),
+              ),
+            );
+          }
+        } catch (_) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Could not sign out. Try again.')),
+          );
+        }
       },
       child: const Text('Sign Out'),
     );

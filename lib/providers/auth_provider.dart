@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:uuid/uuid.dart';
+import '../services/sync_service.dart';
 import '../services/interfaces/firebase_service_interface.dart';
 import '../services/interfaces/auth_service_interface.dart';
 import '../services/interfaces/local_storage_service_interface.dart';
@@ -18,6 +20,7 @@ class AuthProvider extends ChangeNotifier {
   final FirebaseServiceInterface _firestoreService;
   final FirebaseFirestore _firestore;
   final LocalStorageServiceInterface? _localStorage;
+  final SyncService? _syncService;
   User? _user;
   UserModel? _userModel;
   bool _isLoading = false;
@@ -29,7 +32,9 @@ class AuthProvider extends ChangeNotifier {
     required FirebaseServiceInterface firestoreService,
     FirebaseFirestore? firestore,
     LocalStorageServiceInterface? localStorage,
+    SyncService? syncService,
   }) : _authService = authService,
+       _syncService = syncService,
        _firestoreService = firestoreService,
        _localStorage = localStorage,
        _firestore = firestore ?? FirebaseFirestore.instance {
@@ -72,11 +77,12 @@ class AuthProvider extends ChangeNotifier {
           // Fallback to creating user model from Firebase Auth
           _userModel = UserModel.fromFirebaseUser(user);
           try {
-            // Try to save the user model to Firestore
+            // Identity fields only, merged: the read failed, so the stored
+            // privacy consent is unknown and must not be overwritten.
             await _firestore
                 .collection('users')
                 .doc(user.uid)
-                .set(_userModel!.toMap());
+                .set(_userModel!.identityMap(), SetOptions(merge: true));
           } catch (saveError) {
             debugPrint('Error saving user document: ${saveError.runtimeType}');
             // Continue with the user model even if save fails
@@ -200,19 +206,82 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> signOut() async {
+  /// Signs out without losing local data. Items the cloud has not received
+  /// become new Device-only copies (the cloud keeps its last backed-up
+  /// version; nothing remote is deleted), then the account's items leave the
+  /// device. Returns how many such copies were made.
+  Future<int> signOut() async {
+    final storage = _localStorage;
+    final copied = <String>[];
     try {
       _isLoading = true;
       notifyListeners();
 
+      // Offline Firestore writes never acknowledge: never wait on them long.
+      try {
+        await _syncService?.syncNow().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Sync before sign-out skipped: ${e.runtimeType}');
+      }
+
+      if (storage != null) copied.addAll(await _keepPendingOnDevice(storage));
+
       await _authService.signOut();
+      await storage?.removeAccountItems();
+      return copied.length;
     } catch (e) {
       debugPrint('Error signing out: ${e.runtimeType}');
+      // Still signed in: drop the extra copies so nothing shows twice.
+      for (final id in copied) {
+        try {
+          await storage?.modifyItem(id, (_) => null);
+        } catch (_) {}
+      }
       rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Copies unsynced account items to Device-only items and detaches pending
+  /// device-only switches from the account. Returns the new copies' ids.
+  Future<List<String>> _keepPendingOnDevice(
+    LocalStorageServiceInterface storage,
+  ) async {
+    final ids = <String>[];
+    for (final item in await storage.getAllItemsIncludingDeleted()) {
+      if (item.localOnly) {
+        if (!item.removeFromBackup) continue;
+        // The cloud copy stays; sign-out never deletes remote data.
+        await storage.modifyItem(
+          item.id,
+          (c) =>
+              c.localOnly && c.removeFromBackup
+                  ? c.copyWith(
+                    userId: 'local',
+                    removeFromBackup: false,
+                    hasRemoteCopy: false,
+                  )
+                  : c,
+        );
+      } else if (!item.isDeleted && !item.isSyncedWithFirebase) {
+        final latest = await storage.getBucketListItem(item.id) ?? item;
+        final copy = latest.copyWith(
+          id: const Uuid().v4(),
+          userId: 'local',
+          localOnly: true,
+          shareable: false,
+          hasRemoteCopy: false,
+          removeFromBackup: false,
+          isSyncedWithFirebase: false,
+          lastModified: DateTime.now().toUtc(),
+        );
+        await storage.addBucketListItem(copy);
+        ids.add(copy.id);
+      }
+    }
+    return ids;
   }
 
   Future<void> updateDisplayName(String name) async {

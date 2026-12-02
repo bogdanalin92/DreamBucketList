@@ -133,6 +133,7 @@ void main() async {
                 authService: servicesFactory.authService,
                 firestoreService: servicesFactory.firestoreService,
                 localStorage: localStorageService,
+                syncService: syncService,
               ),
         ),
 
@@ -202,8 +203,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
               context,
               listen: false,
             );
-            // Initialize user data if not already initialized
-            if (userProvider.userModel == null && !userProvider.isLoading) {
+            // Reload when the signed-in user changed (sign-out, switch account)
+            if (userProvider.userModel?.uid != authProvider.userId &&
+                !userProvider.isLoading) {
               userProvider.initializeUser();
             }
           });
