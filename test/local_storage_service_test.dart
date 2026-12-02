@@ -126,7 +126,7 @@ void main() {
       expect(await storageService.getBucketListItems(), hasLength(20));
     });
 
-    test('detachAllItems rewrites owner and unshares', () async {
+    test('detachAllItems makes every item device-only and unshared', () async {
       await storageService.saveBucketListItems([
         BucketListItem(userId: 'u1', id: '1', item: 'One', image: '/a.jpg'),
         BucketListItem(
@@ -135,11 +135,12 @@ void main() {
           item: 'Two',
           shareable: true,
           isSyncedWithFirebase: true,
+          hasRemoteCopy: true,
         ),
         BucketListItem(userId: 'u1', id: '3', item: 'Three', tags: ['t']),
       ]);
 
-      await storageService.detachAllItems(newUserId: 'anon2');
+      await storageService.detachAllItems();
 
       final items = await storageService.getBucketListItems();
       expect(items.map((i) => i.id), ['1', '2', '3']);
@@ -147,10 +148,128 @@ void main() {
       expect(items.map((i) => i.image), ['/a.jpg', null, null]);
       expect(items[2].tags, ['t']);
       for (final item in items) {
-        expect(item.userId, 'anon2');
+        expect(item.userId, 'local');
+        expect(item.localOnly, isTrue);
         expect(item.shareable, isFalse);
         expect(item.isSyncedWithFirebase, isFalse);
+        expect(item.hasRemoteCopy, isFalse);
+        expect(item.removeFromBackup, isFalse);
       }
+    });
+  });
+
+  group('schema v2 migration, tombstones and stream', () {
+    Future<void> seed() => storageService.saveBucketListItems([
+      BucketListItem(
+        userId: 'u1',
+        id: 'a',
+        item: 'Mine',
+        isSyncedWithFirebase: true,
+      ),
+      BucketListItem(userId: 'u1', id: 'b', item: 'Mine unsynced'),
+      BucketListItem(userId: 'other', id: 'c', item: 'Foreign'),
+    ]);
+
+    test('migration marks all items local-only for anonymous user', () async {
+      await seed();
+      await storageService.migrateIfNeeded(
+        currentUid: 'u1',
+        currentIsAnonymous: true,
+      );
+      final items = await storageService.getBucketListItems();
+      expect(items, hasLength(3));
+      for (final i in items) {
+        expect(i.localOnly, isTrue);
+        expect(i.userId, 'local');
+      }
+      expect(prefs.getInt('storage_schema_version'), 2);
+    });
+
+    test(
+      'migration keeps account items and marks foreign-uid items local-only',
+      () async {
+        await seed();
+        await storageService.migrateIfNeeded(
+          currentUid: 'u1',
+          currentIsAnonymous: false,
+        );
+        final byId = {
+          for (final i in await storageService.getBucketListItems()) i.id: i,
+        };
+        expect(byId['a']!.localOnly, isFalse);
+        expect(byId['a']!.userId, 'u1');
+        expect(byId['a']!.hasRemoteCopy, isTrue);
+        expect(byId['b']!.localOnly, isFalse);
+        expect(byId['b']!.hasRemoteCopy, isFalse);
+        expect(byId['c']!.localOnly, isTrue);
+        expect(byId['c']!.userId, 'local');
+      },
+    );
+
+    test('migration runs once', () async {
+      await seed();
+      await storageService.migrateIfNeeded(
+        currentUid: null,
+        currentIsAnonymous: true,
+      );
+      await storageService.migrateIfNeeded(
+        currentUid: 'u1',
+        currentIsAnonymous: false,
+      );
+      final items = await storageService.getBucketListItems();
+      expect(items.every((i) => i.localOnly && i.userId == 'local'), isTrue);
+    });
+
+    test('add and update preserve existing local tombstones', () async {
+      await storageService.saveBucketListItems([
+        BucketListItem(userId: 'u1', id: 'dead', item: 'Gone', isDeleted: true),
+        BucketListItem(userId: 'u1', id: 'live', item: 'Live'),
+      ]);
+      expect(await storageService.getBucketListItems(), hasLength(1));
+
+      await storageService.addBucketListItem(
+        BucketListItem(userId: 'u1', id: 'new', item: 'New'),
+      );
+      await storageService.updateBucketListItem(
+        BucketListItem(userId: 'u1', id: 'live', item: 'Live 2'),
+      );
+
+      final all = await storageService.getAllItemsIncludingDeleted();
+      expect(all.map((i) => i.id).toSet(), {'dead', 'live', 'new'});
+      expect(all.firstWhere((i) => i.id == 'dead').isDeleted, isTrue);
+      expect(await storageService.getBucketListItems(), hasLength(2));
+    });
+
+    test('second listener receives current items', () async {
+      await storageService.initialize();
+      await storageService.addBucketListItem(
+        BucketListItem(userId: 'u1', id: 'x', item: 'X'),
+      );
+      final first = await storageService.getBucketListStream().first;
+      final second = await storageService.getBucketListStream().first;
+      expect(first.map((i) => i.id), ['x']);
+      expect(second.map((i) => i.id), ['x']);
+    });
+
+    test('removeAccountItems keeps local-only items', () async {
+      await storageService.saveBucketListItems([
+        BucketListItem(userId: 'u1', id: 'acct', item: 'Acct'),
+        BucketListItem(
+          userId: 'u1',
+          id: 'acct-dead',
+          item: 'Acct dead',
+          isDeleted: true,
+        ),
+        BucketListItem(
+          userId: 'local',
+          id: 'loc',
+          item: 'Loc',
+          localOnly: true,
+        ),
+      ]);
+      await storageService.removeAccountItems();
+      final all = await storageService.getAllItemsIncludingDeleted();
+      expect(all.map((i) => i.id), ['loc']);
     });
   });
 }

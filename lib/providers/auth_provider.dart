@@ -294,7 +294,7 @@ class AuthProvider extends ChangeNotifier {
       // even if the anonymous sign-in afterwards failed.
       final current = _authService.currentUser;
       if (current?.uid != oldUid) {
-        await storage.detachAllItems(newUserId: current?.uid ?? '');
+        await storage.detachAllItems();
         await _refreshUser();
         notifyListeners();
       }

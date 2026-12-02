@@ -36,7 +36,19 @@ abstract class LocalStorageServiceInterface {
   /// Clear all bucket list items from local storage
   Future<void> clearBucketList();
 
-  /// Hands every item to [newUserId] as private and unsynced, e.g. after the
-  /// owning account was deleted.
-  Future<void> detachAllItems({required String newUserId});
+  /// Marks every item device-only, private and unsynced, e.g. after the
+  /// owning account was deleted (cloud data is already gone).
+  Future<void> detachAllItems();
+
+  /// Every stored item including tombstones (isDeleted); for sync use.
+  Future<List<BucketListItem>> getAllItemsIncludingDeleted();
+
+  /// Deletes every item (tombstones included) that is not local-only.
+  Future<void> removeAccountItems();
+
+  /// One-time move to storage schema v2; idempotent.
+  Future<void> migrateIfNeeded({
+    required String? currentUid,
+    required bool currentIsAnonymous,
+  });
 }
