@@ -227,6 +227,9 @@ class AuthProvider extends ChangeNotifier {
       if (storage != null) copied.addAll(await _keepPendingOnDevice(storage));
 
       await _authService.signOut();
+      // Only once signed out: a failed sign-out must keep the user's pending
+      // "remove from backup" request intact.
+      if (storage != null) await _detachPendingSwitches(storage);
       await storage?.removeAccountItems();
       return copied.length;
     } catch (e) {
@@ -244,28 +247,13 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Copies unsynced account items to Device-only items and detaches pending
-  /// device-only switches from the account. Returns the new copies' ids.
+  /// Copies unsynced account items to Device-only items. Returns the new ids.
   Future<List<String>> _keepPendingOnDevice(
     LocalStorageServiceInterface storage,
   ) async {
     final ids = <String>[];
     for (final item in await storage.getAllItemsIncludingDeleted()) {
-      if (item.localOnly) {
-        if (!item.removeFromBackup) continue;
-        // The cloud copy stays; sign-out never deletes remote data.
-        await storage.modifyItem(
-          item.id,
-          (c) =>
-              c.localOnly && c.removeFromBackup
-                  ? c.copyWith(
-                    userId: 'local',
-                    removeFromBackup: false,
-                    hasRemoteCopy: false,
-                  )
-                  : c,
-        );
-      } else if (!item.isDeleted && !item.isSyncedWithFirebase) {
+      if (!item.localOnly && !item.isDeleted && !item.isSyncedWithFirebase) {
         final latest = await storage.getBucketListItem(item.id) ?? item;
         final copy = latest.copyWith(
           id: const Uuid().v4(),
@@ -282,6 +270,28 @@ class AuthProvider extends ChangeNotifier {
       }
     }
     return ids;
+  }
+
+  /// Device-only switches whose cloud delete has not happened: the cloud copy
+  /// stays (sign-out never deletes remote data); the item becomes plain
+  /// Device-only.
+  Future<void> _detachPendingSwitches(
+    LocalStorageServiceInterface storage,
+  ) async {
+    for (final item in await storage.getAllItemsIncludingDeleted()) {
+      if (!item.localOnly || !item.removeFromBackup) continue;
+      await storage.modifyItem(
+        item.id,
+        (c) =>
+            c.localOnly && c.removeFromBackup
+                ? c.copyWith(
+                  userId: 'local',
+                  removeFromBackup: false,
+                  hasRemoteCopy: false,
+                )
+                : c,
+      );
+    }
   }
 
   Future<void> updateDisplayName(String name) async {

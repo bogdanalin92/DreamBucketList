@@ -250,12 +250,21 @@ void main() {
   );
 
   test('signOut failing keeps the account items and adds no copies', () async {
-    final p = await make(items: [dream('p', synced: false)]);
+    final p = await make(
+      items: [
+        dream('p', synced: false),
+        dream('sw', localOnly: true, removeFromBackup: true),
+      ],
+    );
     auth.failSignOut = true;
     await expectLater(p.signOut(), throwsException);
-    final all = await storage.getAllItemsIncludingDeleted();
-    expect(all.map((i) => i.id), ['p']);
-    expect(all.single.localOnly, isFalse);
+    final all = {
+      for (final i in await storage.getAllItemsIncludingDeleted()) i.id: i,
+    };
+    expect(all.keys.toSet(), {'p', 'sw'});
+    expect(all['p']!.localOnly, isFalse);
+    expect(all['sw']!.userId, acc);
+    expect(all['sw']!.removeFromBackup, isTrue);
   });
 
   test('profile fallback uses merge and does not reset consent', () async {
