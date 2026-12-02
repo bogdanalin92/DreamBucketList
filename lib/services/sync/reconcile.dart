@@ -16,11 +16,16 @@ class SyncPlan {
   /// another device.
   final List<String> purgeLocally;
 
+  /// Unsynced local edits of items deleted on another device: keep the edit on
+  /// this device as a Device-only item (never pushed, never purged).
+  final List<String> keepAsDeviceOnly;
+
   const SyncPlan({
     required this.push,
     required this.tombstoneRemote,
     required this.deleteRemote,
     required this.purgeLocally,
+    required this.keepAsDeviceOnly,
   });
 }
 
@@ -40,6 +45,7 @@ SyncPlan reconcile({
   final tombstoneRemote = <String>[];
   final deleteRemote = <String>{};
   final purgeLocally = <String>[];
+  final keepAsDeviceOnly = <String>[];
 
   for (final l in local) {
     if (l.userId != accountUid) continue;
@@ -53,21 +59,26 @@ SyncPlan reconcile({
     }
     if (l.localOnly) continue;
 
-    if (l.isDeleted) {
+    if (r != null && r.isDeleted) {
+      // A remote tombstone wins over a push: a delete on one phone is never
+      // undone by another. An unsaved local edit is not discarded either; it
+      // stays on this device as Device-only.
+      if (l.isDeleted || l.isSyncedWithFirebase) {
+        purgeLocally.add(l.id);
+      } else {
+        keepAsDeviceOnly.add(l.id);
+      }
+    } else if (l.isDeleted) {
       // A tombstone with no remote doc has nothing to hide in the cloud
       // (never uploaded, or already removed), so it is purged straight away
       // instead of writing a new tombstone doc.
-      if (r == null || r.isDeleted) {
+      if (r == null) {
         purgeLocally.add(l.id);
       } else {
         tombstoneRemote.add(l.id);
       }
     } else if (!l.isSyncedWithFirebase) {
-      // Unsaved local edits win over a remote tombstone: the device is the
-      // source of truth, and purging would lose the user's latest change.
       push.add(l);
-    } else if (r != null && r.isDeleted) {
-      purgeLocally.add(l.id);
     }
     // Synced and missing remotely: deleted elsewhere or purged; never resurrect.
   }
@@ -85,6 +96,7 @@ SyncPlan reconcile({
     tombstoneRemote: tombstoneRemote,
     deleteRemote: deleteRemote.toList(),
     purgeLocally: purgeLocally,
+    keepAsDeviceOnly: keepAsDeviceOnly,
   );
 }
 

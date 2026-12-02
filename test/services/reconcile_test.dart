@@ -173,4 +173,34 @@ void main() {
       ['a'],
     );
   });
+
+  test(
+    'unsynced local edit of a remotely deleted item is kept as device-only and not pushed',
+    () {
+      final p = plan([item('a', synced: false)], [item('a', deleted: true)]);
+      expect(p.keepAsDeviceOnly, ['a']);
+      expect(p.push, isEmpty);
+      expect(p.purgeLocally, isEmpty);
+    },
+  );
+
+  test(
+    'remote tombstone older than 30 days with unsynced local edit is deleted remotely and kept locally as device-only',
+    () {
+      final p = plan(
+        [item('a', synced: false)],
+        [
+          item(
+            'a',
+            deleted: true,
+            lastModified: now.subtract(const Duration(days: 31)),
+          ),
+        ],
+      );
+      expect(p.deleteRemote, ['a']);
+      expect(p.keepAsDeviceOnly, ['a']);
+      expect(p.push, isEmpty);
+      expect(p.purgeLocally, isEmpty);
+    },
+  );
 }
