@@ -23,9 +23,9 @@ class LocalStorageService implements LocalStorageServiceInterface {
 
   /// Runs [op] after all earlier writes finish. The caller sees [op]'s error;
   /// the chain itself swallows it so one failure never blocks later writes.
-  Future<void> _enqueue(Future<void> Function() op) {
+  Future<T> _enqueue<T>(Future<T> Function() op) {
     final result = _queue.then((_) => op());
-    _queue = result.catchError((_) {});
+    _queue = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
 
@@ -240,7 +240,26 @@ class LocalStorageService implements LocalStorageServiceInterface {
   );
 
   @override
-  Future<void> migrateIfNeeded({
+  Future<BucketListItem?> modifyItem(
+    String id,
+    BucketListItem? Function(BucketListItem current) change,
+  ) => _enqueue(() async {
+    final items = await _readRaw();
+    final index = items.indexWhere((item) => item.id == id);
+    if (index == -1) return null;
+    final next = change(items[index]);
+    if (identical(next, items[index])) return next;
+    if (next == null) {
+      items.removeAt(index);
+    } else {
+      items[index] = next;
+    }
+    await _writeAll(items);
+    return next;
+  });
+
+  @override
+  Future<bool> migrateIfNeeded({
     required String? currentUid,
     required bool currentIsAnonymous,
   }) => _enqueue(() async {
@@ -248,7 +267,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
       throw Exception('SharedPreferences not initialized');
     }
     if ((_prefs.getInt(_schemaVersionKey) ?? 1) >= _currentSchemaVersion) {
-      return;
+      return false;
     }
     final noAccount = currentIsAnonymous || currentUid == null;
     await _writeAll([
@@ -262,6 +281,7 @@ class LocalStorageService implements LocalStorageServiceInterface {
           ),
     ]);
     await _prefs.setInt(_schemaVersionKey, _currentSchemaVersion);
+    return true;
   });
 
   /// Replays the cached list to every new listener, then follows changes.

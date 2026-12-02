@@ -145,6 +145,9 @@ void main() async {
               (_) => AuthViewModel(authService: servicesFactory.authService),
         ),
 
+        // Backup sync (profile screen: restore from backup)
+        Provider.value(value: syncService),
+
         // Bucket List ViewModel with sync service
         ChangeNotifierProvider(
           create: (_) => BucketListViewModel(syncService: syncService),

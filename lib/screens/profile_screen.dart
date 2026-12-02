@@ -8,6 +8,7 @@ import 'privacy_security_screen.dart';
 import 'avatar_customization_screen.dart';
 import '../services/interfaces/auth_service_interface.dart';
 import '../services/preferences_service.dart';
+import '../services/sync_service.dart';
 import '../widgets/user_avatar.dart';
 
 /// Keeps the scroll content clear of the system navigation bar (edge-to-edge).
@@ -22,6 +23,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _photoConsent = false;
+  bool _restoring = false;
   late PreferencesService _preferencesService;
 
   @override
@@ -71,6 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         if (authProvider.isAuthenticated &&
                             !authProvider.isAnonymous) ...[
                           const SizedBox(height: 16),
+                          _buildRestoreTile(),
                           _buildDeleteAccountTile(),
                         ],
                       ],
@@ -104,6 +107,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
       child: const Text('Sign Out'),
     );
+  }
+
+  Widget _buildRestoreTile() {
+    return Semantics(
+      button: true,
+      label: 'Restore dreams from backup',
+      child: ListTile(
+        leading:
+            _restoring
+                ? const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                : Icon(
+                  Icons.cloud_download_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+        title: const Text('Restore from backup'),
+        enabled: !_restoring,
+        onTap: _restoreFromBackup,
+      ),
+    );
+  }
+
+  Future<void> _restoreFromBackup() async {
+    final syncService = context.read<SyncService>();
+    setState(() => _restoring = true);
+    String message;
+    try {
+      final added = await syncService.restoreFromBackup();
+      message = 'Restored $added ${added == 1 ? 'dream' : 'dreams'}';
+    } catch (_) {
+      message = "Couldn't reach your backup. Try again later.";
+    }
+    if (!mounted) return;
+    setState(() => _restoring = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildDeleteAccountTile() {

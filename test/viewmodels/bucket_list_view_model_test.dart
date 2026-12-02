@@ -21,6 +21,9 @@ class FakeSyncService implements SyncService {
       updated.add(item);
 
   @override
+  Future<void> syncNow() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

@@ -1,362 +1,434 @@
 import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/bucket_list_item.dart';
 import 'cloud_image_service.dart';
-import 'interfaces/local_storage_service_interface.dart';
 import 'interfaces/firebase_service_interface.dart';
+import 'interfaces/local_storage_service_interface.dart';
+import 'sync/reconcile.dart';
 
-/// Service responsible for synchronizing data between local storage and Firebase Firestore.
+/// Local-first, one-way per-item backup (docs/adr/0001-one-way-per-item-backup.md).
 ///
-/// This service handles the bidirectional synchronization of bucket list items between
-/// the device's local storage and Firebase Firestore. It maintains consistency and
-/// handles conflict resolution when items are modified in multiple places.
+/// Every change is saved on the device first; uploads run in the background
+/// and a failed one only leaves the item `isSyncedWithFirebase: false` for the
+/// next [syncNow]. Nothing here deletes a local item because a remote call
+/// failed.
 ///
-/// Used by: BucketListViewModel
+/// Used by: BucketListViewModel, ProfileScreen
 class SyncService {
-  final FirebaseServiceInterface _firebaseService;
-  final LocalStorageServiceInterface _localStorageService;
-  final Set<String> _deletedItemIds = {};
-  Timer? _syncDebouncer;
-  bool _isInitialized = false;
-  static const _syncDelay = Duration(seconds: 2);
-  static const _initRetryDelay = Duration(milliseconds: 500);
-  int _initRetryCount = 0;
-  static const _maxInitRetries = 3;
+  final FirebaseServiceInterface _firebase;
+  final LocalStorageServiceInterface _local;
+  SharedPreferences? _prefs;
+  final _subs = <StreamSubscription<Object?>>[];
+  Future<void>? _running;
+  bool _runAgain = false;
+  DateTime _lastStamp = DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true);
+
+  /// Completes once migration has run and the listeners are attached.
+  late final Future<void> ready;
 
   SyncService({
     required FirebaseServiceInterface firebaseService,
     required LocalStorageServiceInterface localStorageService,
-  }) : _firebaseService = firebaseService,
-       _localStorageService = localStorageService {
-    _initializeWithRetry();
+    Stream<bool>? onlineChanges,
+  }) : _firebase = firebaseService,
+       _local = localStorageService {
+    ready = _init(onlineChanges ?? _connectivityOnline());
   }
 
-  Future<void> _initializeWithRetry() async {
-    while (!_isInitialized && _initRetryCount < _maxInitRetries) {
-      try {
-        await _localStorageService.getBucketListItems();
-        _isInitialized = true;
-        _initSyncListener();
-        return;
-      } catch (e) {
-        debugPrint(
-          'Initialization attempt ${_initRetryCount + 1} failed: ${e.runtimeType}',
-        );
-        _initRetryCount++;
-        if (_initRetryCount < _maxInitRetries) {
-          await Future.delayed(_initRetryDelay);
+  static Stream<bool> _connectivityOnline() => Connectivity()
+      .onConnectivityChanged
+      .map((results) => results.any((r) => r != ConnectivityResult.none));
+
+  Future<void> _init(Stream<bool> onlineChanges) async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      // The first event is the persisted sign-in, restored from disk.
+      final user = await _firebase.authStateChanges.first.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => _firebase.currentUser,
+      );
+      final migrated = await _local.migrateIfNeeded(
+        currentUid: user?.uid,
+        currentIsAnonymous: user?.isAnonymous ?? true,
+      );
+      if (migrated && user != null && !user.isAnonymous) {
+        final items = await _local.getBucketListItems();
+        if (items.any(
+          (i) => i.userId == user.uid && !i.localOnly && !i.shareable,
+        )) {
+          await _prefs!.setBool(_pendingKey(user.uid), true);
         }
       }
+    } catch (e) {
+      debugPrint('Sync start-up failed: ${e.runtimeType}');
     }
-    if (!_isInitialized) {
-      debugPrint(
-        'Failed to initialize SyncService after $_maxInitRetries attempts',
-      );
+    // FirebaseAuth emits the current user on listen, so this also runs the
+    // start-up restore and sync.
+    _subs.add(_firebase.authStateChanges.listen(_onAuthChanged));
+    _subs.add(
+      onlineChanges.distinct().where((online) => online).listen((_) {
+        unawaited(syncNow());
+      }),
+    );
+  }
+
+  void dispose() {
+    for (final sub in _subs) {
+      sub.cancel();
     }
   }
 
-  Stream<List<BucketListItem>> getBucketListStream() {
-    return _localStorageService
-        .getBucketListStream()
-        .map((items) {
-          // Filter out deleted items and ensure valid userId
-          return items.where((item) => !_deletedItemIds.contains(item.id)).map((
-            item,
-          ) {
-            if (item.userId.isEmpty) {
-              // Ensure item has current user's ID if empty
-              return item.copyWith(
-                userId: _firebaseService.currentUser?.uid ?? '',
-              );
-            }
+  static String _pendingKey(String uid) => 'backup_notice_pending_$uid';
+  static String _shownKey(String uid) => 'backup_notice_shown_$uid';
 
-            // Ensure isSyncedWithFirebase is correctly set based on authentication status and shareable flag
-            if (_firebaseService.isAuthenticated && item.shareable) {
-              return item.copyWith(isSyncedWithFirebase: true);
-            } else {
-              return item.copyWith(
-                isSyncedWithFirebase: false,
-              ); // Not synced if not shareable or not authenticated
-            }
-          }).toList();
-        })
-        .handleError((error) {
-          debugPrint('Error in bucket list stream: ${error.runtimeType}');
-          return <BucketListItem>[];
-        });
+  User? get _account {
+    final user = _firebase.currentUser;
+    return user == null || user.isAnonymous ? null : user;
   }
+
+  /// The one-time backup notice is waiting for the user's choice.
+  bool get backupNoticePending {
+    final user = _account;
+    final prefs = _prefs;
+    if (user == null || prefs == null) return false;
+    return prefs.getBool(_pendingKey(user.uid)) == true &&
+        prefs.getBool(_shownKey(user.uid)) != true;
+  }
+
+  /// Signed in to a real account, and nothing private uploads before the
+  /// backup notice is answered.
+  bool get canBackup =>
+      _prefs != null && _account != null && !backupNoticePending;
+
+  /// Strictly increasing UTC time, so an edit never shares a stamp with the
+  /// version being uploaded.
+  DateTime _now() {
+    var now = DateTime.now().toUtc();
+    if (!now.isAfter(_lastStamp)) {
+      now = _lastStamp.add(const Duration(microseconds: 1));
+    }
+    return _lastStamp = now;
+  }
+
+  BucketListItem _deviceOnly(BucketListItem item) => item.copyWith(
+    localOnly: true,
+    userId: 'local',
+    shareable: false,
+    hasRemoteCopy: false,
+    removeFromBackup: false,
+    isSyncedWithFirebase: false,
+    lastModified: _now(),
+  );
+
+  /// Device items, tombstones excluded, exactly as stored.
+  Stream<List<BucketListItem>> getBucketListStream() =>
+      _local.getBucketListStream();
 
   Future<void> addBucketListItem(BucketListItem item) async {
-    if (item.userId.isEmpty && _firebaseService.currentUser != null) {
-      item = item.copyWith(userId: _firebaseService.currentUser!.uid);
-    }
-    if (item.userId.isEmpty) {
-      throw Exception('Cannot add item without userId');
-    }
+    final account = _account;
+    final saved =
+        account == null || item.localOnly
+            ? _deviceOnly(item)
+            : item.copyWith(
+              userId: account.uid,
+              localOnly: false,
+              hasRemoteCopy: false,
+              removeFromBackup: false,
+              isSyncedWithFirebase: false,
+              lastModified: _now(),
+            );
+    await _local.addBucketListItem(saved);
+    _afterLocalWrite(saved);
+  }
 
-    // Local storage operations are fast and can stay on the main thread
-    await _localStorageService.addBucketListItem(item);
+  /// Saves [item]'s content; ownership and backup flags stay as stored
+  /// ([setDeviceOnly] is the only way to change them).
+  Future<void> updateBucketListItem(BucketListItem item) async {
+    final noAccount = _account == null;
+    final saved = await _local.modifyItem(item.id, (current) {
+      if (current.isDeleted) return current;
+      if (noAccount && !current.localOnly) return _deviceOnly(item);
+      return item.copyWith(
+        userId: current.userId,
+        localOnly: current.localOnly,
+        shareable: current.localOnly ? false : null,
+        hasRemoteCopy: current.hasRemoteCopy,
+        removeFromBackup: current.removeFromBackup,
+        isDeleted: false,
+        isSyncedWithFirebase: false,
+        lastModified: _now(),
+      );
+    });
+    if (saved == null) throw StateError('Item ${item.id} not found');
+    if (!saved.isDeleted) _afterLocalWrite(saved);
+  }
 
-    // Firebase operations should be offloaded from the main thread
-    // Only sync with Firebase if the item is shareable and user is authenticated
-    if (_firebaseService.isAuthenticated && item.shareable) {
-      try {
-        await _firebaseService.upsertBucketListItem(item);
-        // Mark as synced after successful Firebase add
-        await _localStorageService.updateBucketListItem(
-          item.copyWith(isSyncedWithFirebase: true),
+  /// Items with a cloud copy become tombstones that the backup hides
+  /// remotely; everything else is removed from the device.
+  Future<void> deleteBucketListItem(String id) async {
+    final saved = await _local.modifyItem(id, (current) {
+      if (current.isDeleted) return current;
+      final remoteCopy =
+          current.hasRemoteCopy &&
+          (!current.localOnly || current.removeFromBackup);
+      if (!remoteCopy) return null;
+      return current.copyWith(
+        isDeleted: true,
+        shareable: false,
+        isSyncedWithFirebase: false,
+        lastModified: _now(),
+      );
+    });
+    if (saved != null && saved.isDeleted) _afterLocalWrite(saved);
+  }
+
+  /// Switches an item between backed up and Device-only. Going Device-only
+  /// asks the next sync to delete its cloud copy and image; switching back
+  /// before that happens cancels the request.
+  Future<void> setDeviceOnly(BucketListItem item, bool deviceOnly) async {
+    final current = await _local.getBucketListItem(item.id);
+    if (current == null) throw StateError('Item ${item.id} not found');
+    final BucketListItem? saved;
+    if (deviceOnly) {
+      if (current.localOnly) return;
+      final marker = current.image;
+      // The cloud image goes with the cloud copy: keep it on the device
+      // first, or abort (rethrow) so nothing is lost.
+      final localImage =
+          CloudImageService.isCloudImage(marker)
+              ? await CloudImageService().saveLocally(marker!)
+              : null;
+      saved = await _local.modifyItem(item.id, (c) {
+        if (c.isDeleted || c.localOnly) return c;
+        final image =
+            localImage != null && c.image == marker ? localImage : c.image;
+        if (!c.hasRemoteCopy) return _deviceOnly(c).copyWith(image: image);
+        // Keeps the account uid until the remote copy is gone: reconcile
+        // only handles the account's own items.
+        return c.copyWith(
+          localOnly: true,
+          shareable: false,
+          removeFromBackup: true,
+          isSyncedWithFirebase: false,
+          image: image,
+          lastModified: _now(),
         );
-      } catch (e) {
-        debugPrint('Failed to add item to Firebase: ${e.runtimeType}');
-        // Ensure item is marked as not synced
-        await _localStorageService.updateBucketListItem(
-          item.copyWith(isSyncedWithFirebase: false),
-        );
-        // Schedule a sync to retry later
-        _syncWithFirebase();
-      }
+      });
+    } else {
+      final account = _account;
+      if (account == null) throw StateError('Sign in to back up dreams');
+      if (!current.localOnly) return;
+      saved = await _local.modifyItem(
+        item.id,
+        (c) =>
+            c.isDeleted || !c.localOnly
+                ? c
+                : c.copyWith(
+                  localOnly: false,
+                  removeFromBackup: false,
+                  userId: account.uid,
+                  isSyncedWithFirebase: false,
+                  lastModified: _now(),
+                ),
+      );
+    }
+    if (saved != null) _afterLocalWrite(saved);
+  }
+
+  /// Starts the upload without making the caller wait for the network.
+  void _afterLocalWrite(BucketListItem item) {
+    if (!canBackup) return;
+    if (item.removeFromBackup) {
+      unawaited(syncNow());
+    } else if (!item.localOnly) {
+      unawaited(_push(item));
     }
   }
 
-  Future<void> updateBucketListItem(BucketListItem item) async {
-    if (item.userId.isEmpty && _firebaseService.currentUser != null) {
-      item = item.copyWith(userId: _firebaseService.currentUser!.uid);
+  Future<void> _push(BucketListItem item) async {
+    if (await _attempt(() => _firebase.upsertBucketListItem(item))) {
+      await _markSynced(item);
     }
+  }
 
-    if (item.userId.isEmpty) {
-      throw Exception('Cannot update item without userId');
+  /// Marks [pushed] synced only if the user has not edited it since.
+  Future<void> _markSynced(BucketListItem pushed) => _local.modifyItem(
+    pushed.id,
+    (c) =>
+        c.lastModified == pushed.lastModified
+            ? c.copyWith(isSyncedWithFirebase: true, hasRemoteCopy: true)
+            : c,
+  );
+
+  Future<bool> _attempt(Future<void> Function() op) async {
+    try {
+      await op();
+      return true;
+    } catch (e) {
+      debugPrint('Backup step failed: ${e.runtimeType}');
+      return false;
     }
+  }
 
-    // A cloud-only image is deleted with the Firestore copy, so keep it on the
-    // device first. If that fails (e.g. offline) the update fails and nothing is lost.
-    if (!item.shareable && CloudImageService.isCloudImage(item.image)) {
-      item = item.copyWith(
-        image: await CloudImageService().saveLocally(item.image!),
-      );
+  /// Uploads pending changes and applies the reconcile plan. Never throws;
+  /// one run at a time, and a request during a run queues one more run.
+  Future<void> syncNow() {
+    final running = _running;
+    if (running != null) {
+      _runAgain = true;
+      return running;
     }
+    return _running = _syncLoop().whenComplete(() => _running = null);
+  }
 
-    // Get the existing item to check if shareable status changed
-    final existingItem = await _localStorageService.getBucketListItem(item.id);
-    final bool wasShareable = existingItem?.shareable ?? false;
+  Future<void> _syncLoop() async {
+    do {
+      _runAgain = false;
+      try {
+        await _syncOnce();
+      } catch (e) {
+        debugPrint('Sync failed: ${e.runtimeType}');
+      }
+    } while (_runAgain);
+  }
 
-    // Local update remains on main thread as it's usually fast
-    await _localStorageService.updateBucketListItem(
-      item.copyWith(isSyncedWithFirebase: false),
+  Future<void> _syncOnce() async {
+    final account = _account;
+    if (account == null || !canBackup) return;
+    final List<BucketListItem> remote;
+    try {
+      remote = await _firebase.fetchAccountItems();
+    } catch (e) {
+      debugPrint('Backup fetch failed: ${e.runtimeType}');
+      return;
+    }
+    // Never reconcile against another account's (or a signed-out) fetch.
+    if (_account?.uid != account.uid) return;
+
+    final local = await _local.getAllItemsIncludingDeleted();
+    final byId = {for (final item in local) item.id: item};
+    final plan = reconcile(
+      local: local,
+      remote: remote,
+      accountUid: account.uid,
+      now: DateTime.now().toUtc(),
     );
 
-    // If item was shareable but is no longer shareable, delete from Firebase
-    if (wasShareable && !item.shareable && _firebaseService.isAuthenticated) {
-      try {
-        await _firebaseService.deleteBucketListItem(item.id);
-        // Update local item to reflect it's no longer in Firebase
-        await _localStorageService.updateBucketListItem(
-          item.copyWith(isSyncedWithFirebase: false),
-        );
-        return; // Skip Firebase update since we deleted it
-      } catch (e) {
-        debugPrint(
-          'Failed to delete non-shareable item from Firebase: ${e.runtimeType}',
-        );
+    // Remote steps first; each one that fails is retried on the next run.
+    final removedRemotely = <String>[];
+    for (final id in plan.deleteRemote) {
+      if (await _attempt(() => _firebase.deleteBucketListItem(id))) {
+        removedRemotely.add(id);
       }
     }
+    for (final id in plan.tombstoneRemote) {
+      await _push(byId[id]!);
+    }
+    for (final item in plan.push) {
+      await _push(item);
+    }
 
-    // Only sync with Firebase if the item is shareable and user is authenticated
-    if (_firebaseService.isAuthenticated && item.shareable) {
-      try {
-        await _firebaseService.upsertBucketListItem(item);
-
-        // Update again with synced status after successful Firebase update
-        await _localStorageService.updateBucketListItem(
-          item.copyWith(isSyncedWithFirebase: true),
+    for (final id in removedRemotely) {
+      await _local.modifyItem(id, (c) {
+        if (!c.removeFromBackup) return c;
+        if (c.isDeleted) return null;
+        return c.copyWith(
+          removeFromBackup: false,
+          hasRemoteCopy: false,
+          userId: 'local',
+          lastModified: _now(),
         );
-      } catch (e) {
-        debugPrint('Failed to update item in Firebase: ${e.runtimeType}');
-        // Schedule a sync to retry later
-        _syncWithFirebase();
-      }
+      });
     }
-  }
-
-  Future<void> deleteBucketListItem(String id) async {
-    final item = await _localStorageService.getBucketListItem(id);
-    if (item != null) {
-      _deletedItemIds.add(id);
-
-      // Local deletion is fast
-      await _localStorageService.deleteBucketListItem(id);
-
-      // Only delete from Firebase if item is shareable and user is authenticated
-      if (_firebaseService.isAuthenticated && item.isSyncedWithFirebase) {
-        try {
-          await _firebaseService.deleteBucketListItem(id);
-          _deletedItemIds.remove(id);
-        } catch (e) {
-          debugPrint('Failed to delete item from Firebase: ${e.runtimeType}');
-          // Schedule a sync to retry later
-          _syncWithFirebase();
-        }
-      }
+    for (final id in plan.purgeLocally) {
+      final planned = byId[id]!.lastModified;
+      // An edit made during this run is kept.
+      await _local.modifyItem(id, (c) => c.lastModified == planned ? null : c);
     }
+    for (final id in plan.keepAsDeviceOnly) {
+      await _local.modifyItem(id, (c) => c.localOnly ? c : _deviceOnly(c));
+    }
+    await _attempt(_firebase.publishSharedItems);
   }
 
-  Future<void> _syncWithFirebase() async {
-    // For anonymous users, skip Firebase sync but keep local data
-    if (!_firebaseService.isAuthenticated) return;
-
-    // Cancel any pending sync
-    _syncDebouncer?.cancel();
-
-    // Schedule a new sync with debouncing
-    _syncDebouncer = Timer(_syncDelay, () async {
-      // Start sync in the background using compute
-      await _startSync();
-    });
+  void _onAuthChanged(User? user) {
+    if (user == null || user.isAnonymous) return;
+    unawaited(_restoreThenSync());
   }
 
-  Future<void> _startSync() async {
+  Future<void> _restoreThenSync() async {
     try {
-      final localItems = await _localStorageService.getBucketListItems();
-      final firebaseItems = await _firebaseService.getBucketListStream().first;
+      await _restore(manual: false);
+    } catch (e) {
+      debugPrint('Automatic restore failed: ${e.runtimeType}');
+    }
+    await syncNow();
+  }
 
-      final processedIds = <String>{};
-      final itemsToUpdate = <BucketListItem>[];
+  /// Copies backed-up items the device lacks; never overwrites. Returns the
+  /// number added. Throws if the backup cannot be read.
+  Future<int> restoreFromBackup() => _restore(manual: true);
 
-      // Process Firebase items first
-      for (final firebaseItem in firebaseItems) {
-        processedIds.add(firebaseItem.id);
-
-        // Skip deleted items
-        if (_deletedItemIds.contains(firebaseItem.id)) continue;
-
-        // Find matching local item
-        final localItem = localItems.firstWhere(
-          (item) => item.id == firebaseItem.id,
-          orElse: () => firebaseItem,
-        );
-
-        // If item exists in both places, use the most recently modified one
-        final localModified =
-            localItem.lastModified ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final firebaseModified =
-            firebaseItem.lastModified ?? DateTime.fromMillisecondsSinceEpoch(0);
-
-        // If local item is not shareable anymore, delete from Firestore
-        if (!localItem.shareable && localItem.id == firebaseItem.id) {
-          try {
-            await _firebaseService.deleteBucketListItem(firebaseItem.id);
-            continue; // Skip further processing for this item
-          } catch (e) {
-            debugPrint(
-              'Failed to delete non-shareable item during sync: ${e.runtimeType}',
-            );
-          }
-        }
-
-        if (localModified.isAfter(firebaseModified)) {
-          // Local item is newer
-          final updatedItem = localItem.copyWith(isSyncedWithFirebase: false);
-          itemsToUpdate.add(updatedItem);
-
-          // Only sync with Firebase if the item is shareable
-          if (updatedItem.shareable) {
-            try {
-              await _firebaseService.upsertBucketListItem(updatedItem);
-              // Update local item to reflect synced status
-              await _localStorageService.updateBucketListItem(
-                updatedItem.copyWith(isSyncedWithFirebase: true),
-              );
-            } catch (e) {
-              debugPrint(
-                'Failed to update item in Firebase during sync: ${e.runtimeType}',
-              );
-            }
-          }
-        } else {
-          // Firebase item is newer or same age
-          final syncedFirebaseItem = firebaseItem.copyWith(
+  Future<int> _restore({required bool manual}) async {
+    final account = _account;
+    if (account == null) return 0;
+    final remote = await _firebase.fetchAccountItems();
+    if (_account?.uid != account.uid) return 0;
+    final local = await _local.getAllItemsIncludingDeleted();
+    var added = 0;
+    for (final item in restorePlan(
+      local: local,
+      remote: remote,
+      accountUid: account.uid,
+      manual: manual,
+    )) {
+      try {
+        await _local.addBucketListItem(
+          item.copyWith(
+            localOnly: false,
+            hasRemoteCopy: true,
+            removeFromBackup: false,
             isSyncedWithFirebase: true,
-            // Keep this device's image file instead of the cloud marker.
-            image: CloudImageService.mergeImage(
-              localItem.image,
-              firebaseItem.image,
-            ),
-          );
-          itemsToUpdate.add(syncedFirebaseItem);
-          await _localStorageService.updateBucketListItem(syncedFirebaseItem);
-        }
-      }
-
-      // Process local items that don't exist in Firebase
-      for (final localItem in localItems) {
-        // Skip already processed items
-        if (processedIds.contains(localItem.id)) continue;
-
-        // Skip deleted items
-        if (_deletedItemIds.contains(localItem.id)) continue;
-
-        // Only sync shareable items with Firebase
-        if (localItem.shareable && _firebaseService.isAuthenticated) {
-          // Mark as not synced initially
-          final updatedItem = localItem.copyWith(isSyncedWithFirebase: false);
-          itemsToUpdate.add(updatedItem);
-          try {
-            await _firebaseService.upsertBucketListItem(updatedItem);
-            // Update again after successful Firebase add
-            await _localStorageService.updateBucketListItem(
-              updatedItem.copyWith(isSyncedWithFirebase: true),
-            );
-          } catch (e) {
-            debugPrint(
-              'Failed to add item to Firebase during sync: ${e.runtimeType}',
-            );
-          }
-        }
-      }
-
-      // Backfills the share list for items shared before it existed.
-      await _firebaseService.publishSharedItems();
-    } catch (e) {
-      debugPrint('Background sync failed: ${e.runtimeType}');
-    }
-  }
-
-  Future<void> forceSyncItem(String itemId) async {
-    if (!_firebaseService.isAuthenticated) return;
-
-    try {
-      // Get the item from Firebase
-      final firebaseItems = await _firebaseService.getBucketListStream().first;
-      final firebaseItem = firebaseItems.firstWhere(
-        (item) => item.id == itemId,
-        orElse: () => throw Exception('Item not found in Firebase'),
-      );
-
-      // Add or update in local storage
-      try {
-        await _localStorageService.updateBucketListItem(firebaseItem);
+          ),
+        );
+        added++;
       } catch (e) {
-        // If update fails because item doesn't exist locally, add it
-        await _localStorageService.addBucketListItem(firebaseItem);
+        debugPrint('Restore skipped an item: ${e.runtimeType}');
       }
-    } catch (e) {
-      debugPrint('Error syncing item $itemId: ${e.runtimeType}');
-      rethrow;
     }
+    return added;
   }
 
-  void _initSyncListener() {
-    _firebaseService.authStateChanges.listen((user) {
-      if (user != null) {
-        _syncWithFirebase();
+  /// Answers the one-time backup notice. With [keepPrivateOnDevice], every
+  /// unshared account item becomes Device-only before anything uploads.
+  Future<void> acknowledgeBackupNotice({
+    required bool keepPrivateOnDevice,
+  }) async {
+    final account = _account;
+    final prefs = _prefs;
+    if (account == null || prefs == null) return;
+    if (keepPrivateOnDevice) {
+      for (final item in await _local.getBucketListItems()) {
+        if (item.userId == account.uid && !item.localOnly && !item.shareable) {
+          await setDeviceOnly(item, true);
+        }
       }
-    });
+    }
+    await prefs.setBool(_shownKey(account.uid), true);
+    await syncNow();
   }
-}
 
-/// Helper function to avoid having to use `unawaited` explicitly
-extension FutureExtension<T> on Future<T> {
-  void fireAndForget() {
-    // ignore: avoid_function_literals_in_foreach_calls
-    then((_) {}).catchError((e) => debugPrint('Error: ${e.runtimeType}'));
-  }
+  /// Backed-up items with changes the cloud has not received yet.
+  Future<int> unsyncedAccountItemCount() async =>
+      (await _local.getBucketListItems())
+          .where((i) => !i.localOnly && !i.isSyncedWithFirebase)
+          .length;
+
+  /// Removes the account's backed-up items from the device (sign-out).
+  Future<void> clearAccountData() => _local.removeAccountItems();
 }

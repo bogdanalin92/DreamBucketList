@@ -261,6 +261,12 @@ class BucketListViewModel extends BaseViewModel {
     clearError();
 
     try {
+      // Pull-to-refresh backs up pending changes; an offline upload must not
+      // keep the spinner going.
+      await _syncService.syncNow().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
       final items = await _syncService.getBucketListStream().first.timeout(
         const Duration(seconds: 5),
         onTimeout: () {
@@ -310,25 +316,13 @@ class BucketListViewModel extends BaseViewModel {
   /// Update an existing bucket list item
   Future<void> updateBucketListItem(BucketListItem item) async {
     try {
-      try {
-        await _syncService.updateBucketListItem(item);
-        clearError();
+      await _syncService.updateBucketListItem(item);
+      clearError();
 
-        // Invalidate filter caches
-        _lastFilterVersion = 0;
-        _cachedCompletedItems = null;
-        _cachedPendingItems = null;
-      } catch (e) {
-        // If item not found, try to force sync it first
-        if (e.toString().contains('not found')) {
-          await _syncService.forceSyncItem(item.id);
-          // Try update again after sync
-          await _syncService.updateBucketListItem(item);
-          clearError();
-        } else {
-          rethrow;
-        }
-      }
+      // Invalidate filter caches
+      _lastFilterVersion = 0;
+      _cachedCompletedItems = null;
+      _cachedPendingItems = null;
     } catch (e) {
       setError(e.toString());
     }

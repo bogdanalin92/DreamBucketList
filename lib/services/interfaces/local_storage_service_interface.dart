@@ -46,8 +46,17 @@ abstract class LocalStorageServiceInterface {
   /// Deletes every item (tombstones included) that is not local-only.
   Future<void> removeAccountItems();
 
-  /// One-time move to storage schema v2; idempotent.
-  Future<void> migrateIfNeeded({
+  /// Atomically replaces item [id] (tombstones included) with [change]'s
+  /// result, queued with every other write. Returning null removes the item;
+  /// returning `current` unchanged writes nothing. Resolves to the stored
+  /// item, or null if it was missing or removed.
+  Future<BucketListItem?> modifyItem(
+    String id,
+    BucketListItem? Function(BucketListItem current) change,
+  );
+
+  /// One-time move to storage schema v2; idempotent. True if it migrated.
+  Future<bool> migrateIfNeeded({
     required String? currentUid,
     required bool currentIsAnonymous,
   });
