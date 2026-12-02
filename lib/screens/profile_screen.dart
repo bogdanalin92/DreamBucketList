@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/photo_backup_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -8,7 +9,6 @@ import 'login_screen.dart';
 import 'privacy_security_screen.dart';
 import 'avatar_customization_screen.dart';
 import '../services/interfaces/auth_service_interface.dart';
-import '../services/preferences_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/user_avatar.dart';
 
@@ -23,22 +23,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  bool _photoBackupConsent = false;
   bool _restoring = false;
-  late PreferencesService _preferencesService;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPreferences();
-  }
-
-  Future<void> _loadPreferences() async {
-    _preferencesService = await PreferencesService.getInstance();
-    setState(() {
-      _photoBackupConsent = _preferencesService.getPhotoBackupConsent();
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -267,52 +252,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         if (!context.watch<AuthProvider>().isAnonymous) ...[
           const Divider(),
-          SwitchListTile(
-            secondary: const Icon(Icons.photo_library_outlined),
-            title: const Text('Back up photos'),
-            subtitle: const Text(
-              'Photos of your backed-up dreams are stored in the app\'s cloud database. Device-only dreams keep photos on this device.',
-              style: TextStyle(fontSize: 12),
-            ),
-            value: _photoBackupConsent,
-            onChanged: _updatePhotoBackupConsent,
+          PhotoBackupTile(
+            // Never wait for the network: the sync runs in the background.
+            onChanged:
+                () =>
+                    unawaited(context.read<SyncService>().photoBackupChanged()),
           ),
         ],
       ],
     );
-  }
-
-  Future<void> _updatePhotoBackupConsent(bool value) async {
-    if (value) {
-      final agreed = await showDialog<bool>(
-        context: context,
-        builder:
-            (context) => AlertDialog(
-              title: const Text('Back up photos?'),
-              content: const SingleChildScrollView(
-                child: Text(
-                  'Photos of dreams that are backed up — private and shared — are stored in the app\'s cloud database (Firebase). People you share with can see photos of shared dreams. Device-only dreams always keep their photos on this device. Turning this off removes photos of private dreams from the cloud the next time they sync.',
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Back up photos'),
-                ),
-              ],
-            ),
-      );
-      if (agreed != true) return;
-    }
-    await _preferencesService.setPhotoBackupConsent(value);
-    if (!mounted) return;
-    setState(() => _photoBackupConsent = value);
-    // Never wait for the network: the sync runs in the background.
-    unawaited(context.read<SyncService>().photoBackupChanged());
   }
 
   Widget _buildUserInfoCard(

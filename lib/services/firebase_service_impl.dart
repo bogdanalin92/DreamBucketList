@@ -86,8 +86,10 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       batch.set(ref, data, SetOptions(merge: true));
     }
     batch.delete(_images.imageRef(deleteImageOf));
-    await batch.commit();
+    // Before the commit: offline it may only land after an app restart, and a
+    // stale record would then skip the re-upload and leave a dangling marker.
     await _images.forgetUploaded(deleteImageOf);
+    await batch.commit();
   }
 
   @override

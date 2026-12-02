@@ -1,4 +1,5 @@
 import 'package:bucketlist/models/bucket_list_item.dart';
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -25,12 +26,25 @@ class _FakeAuth implements FirebaseAuth {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A batch whose commit never completes (offline, app killed before it lands).
+class _HangingBatch implements WriteBatch {
+  @override
+  void set<T>(DocumentReference<T> d, T data, [SetOptions? options]) {}
+  @override
+  WriteBatch delete(DocumentReference document) => this;
+  @override
+  Future<void> commit() => Completer<void>().future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _CountingFirestore extends FakeFirebaseFirestore {
   int batches = 0;
+  bool hang = false;
   @override
   WriteBatch batch() {
     batches++;
-    return super.batch();
+    return hang ? _HangingBatch() : super.batch();
   }
 }
 
@@ -197,6 +211,16 @@ void main() {
       await service.upsertBucketListItem(dream(null));
       expect(await imageDoc(), isNull);
       expect(await remoteImage(), isNull);
+    });
+
+    test('upload record is cleared even if the delete never commits', () async {
+      await prefs.setPhotoBackupConsent(true);
+      await service.upsertBucketListItem(dream(await photo()));
+      expect(prefs.getUploadedImageVersion('a'), 'v1');
+      firestore.hang = true;
+      unawaited(service.deleteBucketListItem('a'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(prefs.getUploadedImageVersion('a'), isNull);
     });
 
     test('item without a photo issues no image delete batch', () async {
