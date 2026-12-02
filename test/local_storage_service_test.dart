@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bucketlist/services/local_storage_service.dart';
@@ -209,15 +210,21 @@ void main() {
     test('migration runs once', () async {
       await seed();
       await storageService.migrateIfNeeded(
-        currentUid: null,
-        currentIsAnonymous: true,
-      );
-      await storageService.migrateIfNeeded(
         currentUid: 'u1',
         currentIsAnonymous: false,
       );
-      final items = await storageService.getBucketListItems();
-      expect(items.every((i) => i.localOnly && i.userId == 'local'), isTrue);
+      await storageService.migrateIfNeeded(
+        currentUid: null,
+        currentIsAnonymous: true,
+      );
+      final byId = {
+        for (final i in await storageService.getBucketListItems()) i.id: i,
+      };
+      expect(byId['a']!.localOnly, isFalse);
+      expect(byId['a']!.userId, 'u1');
+      expect(byId['b']!.localOnly, isFalse);
+      expect(byId['c']!.localOnly, isTrue);
+      expect(prefs.getInt('storage_schema_version'), 2);
     });
 
     test('add and update preserve existing local tombstones', () async {
@@ -245,10 +252,19 @@ void main() {
       await storageService.addBucketListItem(
         BucketListItem(userId: 'u1', id: 'x', item: 'X'),
       );
-      final first = await storageService.getBucketListStream().first;
-      final second = await storageService.getBucketListStream().first;
-      expect(first.map((i) => i.id), ['x']);
+      // Keep the first subscription open so the controller does not re-fire
+      // onListen for the second listener.
+      final firstEvent = Completer<List<BucketListItem>>();
+      final sub = storageService.getBucketListStream().listen(
+        (v) => firstEvent.isCompleted ? null : firstEvent.complete(v),
+      );
+      expect((await firstEvent.future).map((i) => i.id), ['x']);
+
+      final second = await storageService.getBucketListStream().first.timeout(
+        const Duration(seconds: 2),
+      );
       expect(second.map((i) => i.id), ['x']);
+      await sub.cancel();
     });
 
     test('removeAccountItems keeps local-only items', () async {
