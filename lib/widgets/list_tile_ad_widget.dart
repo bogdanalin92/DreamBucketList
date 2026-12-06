@@ -21,7 +21,7 @@ class ListTileAdWidget extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: NativeAdWidget(
           factoryId: 'listTile',
-          height: 100,
+          height: 124,
           customOptions: const {'listTileStyle': true},
         ),
       ),
