@@ -62,20 +62,12 @@ void main() async {
 
   // Initialize Firebase App Check with better error handling
   try {
-    debugPrint('🔥 Initializing Firebase App Check...');
+    debugPrint('Initializing Firebase App Check...');
     await servicesFactory.appCheckService.initialize();
-    debugPrint('✅ Firebase App Check initialized successfully');
-
-    // Test App Check token generation
-    final token = await servicesFactory.appCheckService.getToken();
-    if (token.isNotEmpty) {
-      debugPrint('✅ App Check token generated successfully');
-    } else {
-      debugPrint('⚠️ App Check token generation failed - using fallback');
-    }
+    debugPrint('Firebase App Check initialized successfully');
   } catch (e) {
     debugPrint(
-      '❌ Warning: Firebase App Check initialization failed: ${e.runtimeType}',
+      'Warning: Firebase App Check initialization failed: ${e.runtimeType}',
     );
     debugPrint('This is expected in development - App will use debug tokens');
     // In development, this is normal and the app will work with debug tokens

@@ -48,9 +48,10 @@ DreamBucket is a beautifully designed mobile application that helps you track an
 
 ## ⚙️ Local Setup
 
-Secrets are not committed. Create these files locally (both are gitignored):
+Android only (iOS is not configured; web and desktop are unsupported). Secrets are not committed. Create these files locally (all gitignored):
 
 - `.env` in the project root: the Firebase values read by `lib/firebase_options.dart`.
+- `android/app/google-services.json`: download it from the Firebase console.
 - Photos of shareable items are stored in the Firestore `item_images` collection (free Spark plan, no extra keys); deploy `firestore.rules` so that collection is protected.
 - `android/key.properties` for release signing:
 
@@ -67,7 +68,7 @@ Secrets are not committed. Create these files locally (both are gitignored):
 
 DreamBucket takes your privacy seriously. Users have complete control over which bucket list items are stored locally vs. synchronized to the cloud. The app includes privacy consent screens and settings to manage your data.
 
-- **Permissions:** camera only (QR scanning and photo capture). Gallery photos use the Android photo picker, so no storage or media permission is requested.
+- **Permissions:** camera only (QR scanning and photo capture). Camera permission is requested only when you scan a QR code or take a photo. Gallery photos use the Android photo picker, so no storage or media permission is requested.
 - **Account deletion:** Profile → Delete account (email accounts).
 - **Photo backup consent is per device:** allowing photo backup on one phone does not upload photos from your other phones.
 

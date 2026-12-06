@@ -3,6 +3,7 @@ import 'package:bucketlist/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'privacy_security_screen.dart';
 import 'package:provider/provider.dart';
+import '../utils/email.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key, this.policyLauncher});
@@ -40,7 +41,7 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       await authProvider.signUpWithEmailPassword(
-        _emailController.text,
+        _emailController.text.trim(),
         _passwordController.text,
       );
 
@@ -127,10 +128,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Please enter your email';
                       }
-                      final emailRegExp = RegExp(
-                        r'^[a-zA-Z0-9.]+@[a-zA-Z0-9]+\.[a-zA-Z]+',
-                      );
-                      if (!emailRegExp.hasMatch(value)) {
+                      if (!isPlausibleEmail(value)) {
                         return 'Please enter a valid email';
                       }
                       return null;

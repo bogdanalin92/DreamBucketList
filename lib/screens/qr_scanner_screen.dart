@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../utils/share_code.dart';
 
 class QRScannerScreen extends StatefulWidget {
   const QRScannerScreen({super.key});
@@ -10,8 +14,11 @@ class QRScannerScreen extends StatefulWidget {
 
 class _QRScannerScreenState extends State<QRScannerScreen>
     with WidgetsBindingObserver {
-  late MobileScannerController controller;
+  // One controller for the screen's lifetime. MobileScanner only observes the
+  // app lifecycle for controllers it creates itself, so this screen does it.
+  final MobileScannerController controller = MobileScannerController();
   bool _hasScanned = false;
+  DateTime? _lastRejectedAt;
   bool _isFlashOn = false;
   bool _isFrontCamera = false;
 
@@ -19,10 +26,30 @@ class _QRScannerScreenState extends State<QRScannerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    controller = MobileScannerController(
-      facing: _isFrontCamera ? CameraFacing.front : CameraFacing.back,
-      torchEnabled: _isFlashOn,
-    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!controller.value.hasCameraPermission) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        final v = controller.value;
+        if (!v.isRunning && !v.isStarting) unawaited(_start());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+        unawaited(controller.stop());
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  Future<void> _start() async {
+    try {
+      await controller.start();
+    } catch (_) {
+      // Already starting or camera unavailable; the preview shows its own error.
+    }
   }
 
   @override
@@ -32,13 +59,26 @@ class _QRScannerScreenState extends State<QRScannerScreen>
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      controller = MobileScannerController(
-        facing: _isFrontCamera ? CameraFacing.front : CameraFacing.back,
-        torchEnabled: _isFlashOn,
-      );
+  void _onDetect(BarcodeCapture capture) {
+    if (_hasScanned) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null) continue;
+      if (isValidShareCode(raw)) {
+        _hasScanned = true;
+        Navigator.of(context).pop(raw.trim());
+        return;
+      }
+    }
+    // Throttle: the camera reports the same bad code on every frame.
+    final now = DateTime.now();
+    if (capture.barcodes.any((b) => b.rawValue != null) &&
+        (_lastRejectedAt == null ||
+            now.difference(_lastRejectedAt!) > const Duration(seconds: 3))) {
+      _lastRejectedAt = now;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(invalidShareCodeMessage)));
     }
   }
 
@@ -92,20 +132,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
           ),
         ],
       ),
-      body: MobileScanner(
-        controller: controller,
-        onDetect: (capture) {
-          final List<Barcode> barcodes = capture.barcodes;
-          for (final barcode in barcodes) {
-            if (barcode.rawValue != null && !_hasScanned) {
-              _hasScanned = true;
-              final String uid = barcode.rawValue!;
-              Navigator.of(context).pop(uid);
-              break;
-            }
-          }
-        },
-      ),
+      body: MobileScanner(controller: controller, onDetect: _onDetect),
     );
   }
 }
