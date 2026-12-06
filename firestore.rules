@@ -19,22 +19,44 @@ service cloud.firestore {
         get(path).data.get('isDeleted', false) == false;
     }
 
-    // The 11 fields the app writes. lastModified/timestamp may be a client or
-    // server timestamp (old app versions use server time).
-    function validItem(d) {
+    // The 11 fields the app writes, plus `removing` (set just before a hard
+    // delete). lastModified/timestamp may be a client or server timestamp (old
+    // app versions use server time). On update a field equal to its stored
+    // value passes the length caps, so legacy over-limit shared items can
+    // still be unshared or tombstoned; [old] is {} on create.
+    function validItem(d, old) {
       return d.keys().hasOnly(['userId', 'item', 'price', 'details', 'complete',
-          'shareable', 'image', 'isDeleted', 'lastModified', 'timestamp', 'tags']) &&
+          'shareable', 'image', 'isDeleted', 'lastModified', 'timestamp', 'tags',
+          'removing']) &&
         d.keys().hasAll(['userId', 'item', 'complete', 'shareable', 'isDeleted']) &&
-        d.item is string && d.item.size() >= 1 && d.item.size() <= 200 &&
+        d.item is string && d.item.size() >= 1 &&
+          (d.item.size() <= 200 || d.item == old.get('item', null)) &&
         (d.get('details', null) == null ||
-          (d.details is string && d.details.size() <= 2000)) &&
+          (d.details is string && (d.details.size() <= 2000 ||
+            d.details == old.get('details', null)))) &&
         (d.get('price', null) == null || (d.price is number && d.price >= 0)) &&
-        (d.get('tags', []) is list && d.get('tags', []).size() <= 20) &&
+        (d.get('tags', []) is list && (d.get('tags', []).size() <= 20 ||
+          d.tags == old.get('tags', null))) &&
         d.complete is bool && d.shareable is bool && d.isDeleted is bool &&
+        d.get('removing', false) is bool &&
         (d.get('image', null) == null ||
-          (d.image is string && d.image.size() <= 500)) &&
+          (d.image is string && (d.image.size() <= 500 ||
+            d.image == old.get('image', null)))) &&
         (d.get('lastModified', null) == null || d.lastModified is timestamp) &&
         (d.get('timestamp', null) == null || d.timestamp is timestamp);
+    }
+
+    // A live private item's own photo (firestore-image: marker) after this
+    // write. 1.0.1+13 deletes the photo before its item; that must not wipe
+    // a private backup it can no longer delete.
+    function photoInUse(itemId) {
+      let path = /databases/$(database)/documents/bucket_list_items/$(itemId);
+      return existsAfter(path) &&
+        getAfter(path).data.get('shareable', false) != true &&
+        getAfter(path).data.get('isDeleted', false) != true &&
+        getAfter(path).data.get('removing', false) != true &&
+        getAfter(path).data.get('image', null) is string &&
+        getAfter(path).data.image.matches('firestore-image:.*');
     }
 
     function validImage(d) {
@@ -54,12 +76,23 @@ service cloud.firestore {
           resource.data.get('isDeleted', false) == false));
       allow create: if isRealUser() &&
         request.auth.uid == request.resource.data.userId &&
-        validItem(request.resource.data);
+        validItem(request.resource.data, {});
+      // A tombstone stays a tombstone: old clients write isDeleted: false.
       allow update: if isRealUser() &&
         request.auth.uid == resource.data.userId &&
         request.resource.data.userId == resource.data.userId &&
-        validItem(request.resource.data);
-      allow delete: if isRealUser() && request.auth.uid == resource.data.userId;
+        !(resource.data.get('isDeleted', false) == true &&
+          request.resource.data.isDeleted == false) &&
+        validItem(request.resource.data, resource.data);
+      // 1.0.1+13 hard-deletes every private item it lacks locally, so a live
+      // private item must first get `removing: true` in a separate write (a
+      // batch is checked against the pre-batch document). Anonymous owners
+      // may delete: items shared by 1.0.1+13 anonymous users must go.
+      allow delete: if signedIn() && (resource == null ||
+        (request.auth.uid == resource.data.userId &&
+          (resource.data.get('shareable', false) == true ||
+            resource.data.get('isDeleted', false) == true ||
+            resource.data.get('removing', false) == true)));
     }
 
     // Photos of items. Owner lists/writes; others can get one by ID only while
@@ -81,8 +114,8 @@ service cloud.firestore {
         request.resource.data.userId == resource.data.userId &&
         validImage(request.resource.data);
       // resource == null: deleting an already-missing image must not fail a tombstone write.
-      allow delete: if isRealUser() &&
-        (resource == null || request.auth.uid == resource.data.userId);
+      allow delete: if signedIn() && (resource == null ||
+        (request.auth.uid == resource.data.userId && !photoInUse(itemId)));
     }
 
     // IDs of an owner's shared items. Anyone signed in with the owner's
@@ -94,7 +127,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['itemIds', 'lastModified']) &&
         request.resource.data.itemIds is list &&
         request.resource.data.itemIds.size() <= 500;
-      allow delete: if isRealUser() && request.auth.uid == ownerUid;
+      allow delete: if signedIn() && request.auth.uid == ownerUid;
     }
   }
 }
