@@ -251,4 +251,83 @@ void main() {
       );
     });
   });
+
+  group('remote delete order (1.0.1+13 protection)', () {
+    test(
+      'deleteBucketListItem marks the doc removing before deleting it',
+      () async {
+        final ref = firestore.collection('bucket_list_items').doc('a');
+        await ref.set({'userId': 'owner', 'item': 'T', 'shareable': false});
+        final states = <Map<String, dynamic>?>[];
+        final sub = ref.snapshots().listen((d) => states.add(d.data()));
+        await Future<void>.delayed(Duration.zero);
+        await service.deleteBucketListItem('a');
+        await Future<void>.delayed(Duration.zero);
+        await sub.cancel();
+        expect(states.last, isNull);
+        final marked = states.indexWhere((d) => d?['removing'] == true);
+        expect(marked, greaterThan(0));
+        expect(marked, states.length - 2);
+      },
+    );
+
+    test('deleting a missing doc still succeeds', () async {
+      await service.deleteBucketListItem('nope');
+    });
+
+    test('upsert clears a leftover removing marker', () async {
+      await firestore.collection('bucket_list_items').doc('a').set({
+        'userId': 'owner',
+        'removing': true,
+      });
+      await service.upsertBucketListItem(dream(null));
+      final data =
+          (await firestore.collection('bucket_list_items').doc('a').get())
+              .data()!;
+      expect(data.containsKey('removing'), isFalse);
+    });
+
+    test(
+      'removing the photo of a backed-up item deletes an image this device did not upload',
+      () async {
+        await firestore.collection('item_images').doc('a').set({
+          'userId': 'owner',
+          'data': Blob(Uint8List.fromList([1])),
+        });
+        firestore.batches = 0;
+        await service.upsertBucketListItem(
+          dream(null).copyWith(hasRemoteCopy: true),
+        );
+        expect(firestore.batches, 1);
+        expect(await imageDoc(), isNull);
+      },
+    );
+
+    test(
+      'removeSharedCopies deletes items, images and the share list',
+      () async {
+        for (final id in ['s1', 's2', 'keep']) {
+          await firestore.collection('bucket_list_items').doc(id).set({
+            'userId': 'owner',
+            'shareable': true,
+          });
+          await firestore.collection('item_images').doc(id).set({
+            'userId': 'owner',
+          });
+        }
+        await firestore.collection('shares').doc('owner').set({
+          'itemIds': ['s1', 's2', 'keep'],
+        });
+        await service.removeSharedCopies(['s1', 's2']);
+        final items = await firestore.collection('bucket_list_items').get();
+        expect(items.docs.map((d) => d.id), ['keep']);
+        final images = await firestore.collection('item_images').get();
+        expect(images.docs.map((d) => d.id), ['keep']);
+        expect(
+          (await firestore.collection('shares').doc('owner').get()).exists,
+          isFalse,
+        );
+      },
+    );
+  });
 }

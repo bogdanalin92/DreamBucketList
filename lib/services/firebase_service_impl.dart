@@ -117,9 +117,11 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         );
         deleteImage = image == null;
       }
-      // The photo was removed or replaced by a link: drop what this device uploaded.
+      // The photo was removed or replaced by a link: drop what this device
+      // uploaded, or (photo removed) what another device may have uploaded.
       if (!CloudImageService.isCloudImage(image) &&
-          await _images.hasUploaded(item.id)) {
+          ((image == null && item.hasRemoteCopy) ||
+              await _images.hasUploaded(item.id))) {
         deleteImage = true;
       }
       // Explicit fields only: local flags (localOnly, hasRemoteCopy,
@@ -142,6 +144,9 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           ),
           'timestamp': FieldValue.serverTimestamp(),
           'tags': item.tags,
+          // A delete that failed after its marker must not leave the item
+          // deletable by 1.0.1+13 once it is backed up again.
+          'removing': FieldValue.delete(),
         },
       );
       await publishSharedItems();
@@ -173,11 +178,17 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
         throw Exception('User is not authenticated');
       }
 
+      final ref = _firestore.collection(collectionName).doc(id);
+      // Rules deny deleting a live private item unless a separate, earlier
+      // write marked it (1.0.1+13 hard-deletes them). A missing, shared or
+      // tombstoned doc needs no marker; the delete below fails if one did.
+      try {
+        await ref.update({'removing': true});
+      } on FirebaseException catch (e) {
+        debugPrint('Delete marker not written: ${e.code}');
+      }
       // Deleting a missing document succeeds, so no existence check is needed.
-      await _write(
-        _firestore.collection(collectionName).doc(id),
-        deleteImageOf: id,
-      );
+      await _write(ref, deleteImageOf: id);
       debugPrint('Document successfully deleted from Firestore');
       await publishSharedItems();
     } catch (e) {
@@ -213,6 +224,26 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       // Best effort: the next write or sync republishes the list.
       debugPrint('Error publishing shared items: ${e.runtimeType}');
     }
+  }
+
+  @override
+  Future<void> removeSharedCopies(List<String> ids) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('Not signed in');
+    for (final id in ids) {
+      final batch =
+          _firestore.batch()
+            ..delete(_firestore.collection(collectionName).doc(id))
+            ..delete(_images.imageRef(id));
+      try {
+        await batch.commit();
+      } on FirebaseException catch (e) {
+        // Denied: the cloud copy is not shared (rules let owners delete shared
+        // items), so nobody else can read it or its photo.
+        if (e.code != 'permission-denied') rethrow;
+      }
+    }
+    await _shareDoc(uid).delete();
   }
 
   @override

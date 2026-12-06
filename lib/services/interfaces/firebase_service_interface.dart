@@ -39,4 +39,9 @@ abstract class FirebaseServiceInterface {
   /// Publish the current user's shared item IDs to `shares/{uid}` so others
   /// can fetch them by ID. Best effort; never throws.
   Future<void> publishSharedItems();
+
+  /// Deletes the cloud copies (item and photo) of [ids] and the current
+  /// user's share list. For items 1.0.1+13 shared while anonymous; throws
+  /// if anything may be left, so the caller retries.
+  Future<void> removeSharedCopies(List<String> ids);
 }

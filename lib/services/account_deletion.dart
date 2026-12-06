@@ -31,23 +31,39 @@ Future<List<BucketListItem>> localizeCloudImages(
 /// images, their share list and their user profile.
 Future<void> deleteCloudData(FirebaseFirestore db, String uid) async {
   const server = GetOptions(source: Source.server);
-  final refs = <DocumentReference>[
-    for (final collection in [
-      'bucket_list_items',
-      CloudImageService.collection,
-    ])
-      ...(await db
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> owned(
+    String collection,
+  ) async =>
+      (await db
           .collection(collection)
           .where('userId', isEqualTo: uid)
-          .get(server)).docs.map((d) => d.reference),
+          .get(server)).docs;
+  final items = await owned('bucket_list_items');
+  // Rules deny deleting a live private item until a separate, earlier write
+  // marks it `removing` (protection against 1.0.1+13 clients).
+  await _inBatches(db, [
+    for (final d in items)
+      if (d.data()['shareable'] != true && d.data()['isDeleted'] != true)
+        d.reference,
+  ], (batch, ref) => batch.update(ref, {'removing': true}));
+  await _inBatches(db, [
+    for (final d in items) d.reference,
+    for (final d in await owned(CloudImageService.collection)) d.reference,
     db.collection('shares').doc(uid),
     db.collection('users').doc(uid),
-  ];
-  // Firestore allows 500 writes per batch; stay well below.
+  ], (batch, ref) => batch.delete(ref));
+}
+
+/// Firestore allows 500 writes per batch; stay well below.
+Future<void> _inBatches(
+  FirebaseFirestore db,
+  List<DocumentReference> refs,
+  void Function(WriteBatch batch, DocumentReference ref) write,
+) async {
   for (var i = 0; i < refs.length; i += 400) {
     final batch = db.batch();
     for (final ref in refs.skip(i).take(400)) {
-      batch.delete(ref);
+      write(batch, ref);
     }
     await batch.commit();
   }

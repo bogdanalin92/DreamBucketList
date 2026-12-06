@@ -42,6 +42,40 @@ void main() {
     },
   );
 
+  test(
+    'deleteCloudData marks live private items removing before deleting',
+    () async {
+      final db = FakeFirebaseFirestore();
+      final col = db.collection('bucket_list_items');
+      await col.doc('p').set({'userId': 'me', 'shareable': false});
+      await col.doc('s').set({'userId': 'me', 'shareable': true});
+      await col.doc('t').set({
+        'userId': 'me',
+        'shareable': false,
+        'isDeleted': true,
+      });
+      final seen = <String, List<Map<String, dynamic>?>>{};
+      final subs = [
+        for (final id in ['p', 's', 't'])
+          col
+              .doc(id)
+              .snapshots()
+              .listen((d) => (seen[id] ??= []).add(d.data())),
+      ];
+      await Future<void>.delayed(Duration.zero);
+      await deleteCloudData(db, 'me');
+      await Future<void>.delayed(Duration.zero);
+      for (final sub in subs) {
+        await sub.cancel();
+      }
+      expect((await col.get()).docs, isEmpty);
+      expect(seen['p']!.any((d) => d?['removing'] == true), isTrue);
+      // Shared items and tombstones may be deleted directly.
+      expect(seen['s']!.any((d) => d?['removing'] == true), isFalse);
+      expect(seen['t']!.any((d) => d?['removing'] == true), isFalse);
+    },
+  );
+
   test('deletion keeps cloud photos as local files', () async {
     final items = [
       BucketListItem(
