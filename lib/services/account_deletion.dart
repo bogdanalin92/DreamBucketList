@@ -46,23 +46,31 @@ Future<void> deleteCloudData(FirebaseFirestore db, String uid) async {
       if (d.data()['shareable'] != true && d.data()['isDeleted'] != true)
         d.reference,
   ], (batch, ref) => batch.update(ref, {'removing': true}));
-  await _inBatches(db, [
-    for (final d in items) d.reference,
-    for (final d in await owned(CloudImageService.collection)) d.reference,
-    db.collection('shares').doc(uid),
-    db.collection('users').doc(uid),
-  ], (batch, ref) => batch.delete(ref));
+  await _inBatches(
+    db,
+    [
+      for (final d in items) d.reference,
+      for (final d in await owned(CloudImageService.collection)) d.reference,
+      db.collection('shares').doc(uid),
+      db.collection('users').doc(uid),
+    ],
+    (batch, ref) => batch.delete(ref),
+    size: 20,
+  );
 }
 
-/// Firestore allows 500 writes per batch; stay well below.
+/// Firestore allows 500 writes per batch; stay well below. Deletes use 20:
+/// each photo delete can cost one rules lookup (photoInUse), and a request
+/// may make at most 20.
 Future<void> _inBatches(
   FirebaseFirestore db,
   List<DocumentReference> refs,
-  void Function(WriteBatch batch, DocumentReference ref) write,
-) async {
-  for (var i = 0; i < refs.length; i += 400) {
+  void Function(WriteBatch batch, DocumentReference ref) write, {
+  int size = 400,
+}) async {
+  for (var i = 0; i < refs.length; i += size) {
     final batch = db.batch();
-    for (final ref in refs.skip(i).take(400)) {
+    for (final ref in refs.skip(i).take(size)) {
       write(batch, ref);
     }
     await batch.commit();

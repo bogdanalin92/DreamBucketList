@@ -229,6 +229,20 @@ describe('item_images', () => {
     await seed('item_images/i1', { userId: OWNER, data: bytes(1) });
     await assertSucceeds(deleteDoc(doc(owner(), 'item_images/i1')));
   });
+  // Account deletion: each photo delete costs one getAfter/existsAfter lookup
+  // when its item is not in the same batch; Firestore allows 20 per request.
+  it('account deletion deletes orphan photos in batches of 20, not more', async () => {
+    for (let i = 0; i < 25; i++) await seed(`item_images/o${i}`, { userId: OWNER, data: bytes(1) });
+    const db = owner();
+    const big = writeBatch(db);
+    for (let i = 0; i < 25; i++) big.delete(doc(db, `item_images/o${i}`));
+    await assertFails(big.commit());
+    for (const start of [0, 20]) {
+      const b = writeBatch(db);
+      for (let i = start; i < Math.min(start + 20, 25); i++) b.delete(doc(db, `item_images/o${i}`));
+      await assertSucceeds(b.commit());
+    }
+  });
   it('deleting a missing image doc succeeds', async () => {
     await assertSucceeds(deleteDoc(doc(owner(), 'item_images/nope')));
   });
