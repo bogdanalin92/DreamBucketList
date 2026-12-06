@@ -14,25 +14,6 @@ import 'interfaces/auth_service_interface.dart';
 class AuthServiceImpl implements AuthServiceInterface {
   final FirebaseAuth _auth;
 
-  // List of common valid email domains
-  static const List<String> _validEmailDomains = [
-    'gmail.com',
-    'yahoo.com',
-    'outlook.com',
-    'hotmail.com',
-    'aol.com',
-    'icloud.com',
-    'protonmail.com',
-    'mail.com',
-    'zoho.com',
-    'yandex.com',
-    'gmx.com',
-    'live.com',
-    'msn.com',
-    'me.com',
-    'duck.com',
-  ];
-
   /// Creates an AuthServiceImpl with optional Auth instance for testing
   AuthServiceImpl({FirebaseAuth? auth})
     : _auth = auth ?? FirebaseAuth.instance {
@@ -123,27 +104,11 @@ class AuthServiceImpl implements AuthServiceInterface {
     throw Exception('Operation failed after $maxRetries attempts');
   }
 
-  /// Validates if an email has correct format and comes from a known provider
-  ///
-  /// Throws an exception if validation fails
-  void _validateEmail(String email) {
-    // Check format using regex
+  /// Cheap client-side format check; Firebase Auth is the real validator.
+  @visibleForTesting
+  static void validateEmail(String email) {
     if (!isPlausibleEmail(email)) {
       throw Exception('Invalid email format');
-    }
-
-    // Extract domain from email
-    final domain = email.split('@').last.toLowerCase();
-
-    // Check if domain is from a known provider
-    if (!_validEmailDomains.contains(domain)) {
-      // Check for edu, gov, org domains which are likely valid
-      final validTlds = ['edu', 'gov', 'org', 'net', 'mil'];
-      final tld = domain.split('.').last;
-
-      if (!validTlds.contains(tld)) {
-        throw Exception('Email domain not recognized as a valid provider');
-      }
     }
   }
 
@@ -216,8 +181,8 @@ class AuthServiceImpl implements AuthServiceInterface {
   ) async {
     return await _retryOperation(() async {
       try {
-        // Validate email format and domain
-        _validateEmail(email);
+        // Validate email format
+        validateEmail(email);
 
         if (isAnonymous) {
           // If current user is anonymous, try to link the account
@@ -399,8 +364,8 @@ class AuthServiceImpl implements AuthServiceInterface {
   ) async {
     return await _retryOperation(() async {
       try {
-        // Validate email format and domain
-        _validateEmail(email);
+        // Validate email format
+        validateEmail(email);
 
         if (currentUser == null) {
           throw Exception('No user is currently logged in');
