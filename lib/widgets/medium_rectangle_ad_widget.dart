@@ -29,20 +29,9 @@ class MediumRectangleAdWidget extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Sponsored',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).textTheme.bodySmall?.color,
-                ),
-              ),
-            ),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: NativeAdWidget(factoryId: 'mediumRectangle', height: 300),
+              child: NativeAdWidget(factoryId: 'mediumRectangle', height: 324),
             ),
           ],
         ),

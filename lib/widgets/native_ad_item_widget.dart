@@ -7,7 +7,7 @@ import 'native_ad_widget.dart';
 class NativeAdItemWidget extends StatelessWidget {
   const NativeAdItemWidget({
     Key? key,
-    this.height = 100,
+    this.height = 124,
     this.margin = const EdgeInsets.symmetric(vertical: 8.0),
   }) : super(key: key);
 
