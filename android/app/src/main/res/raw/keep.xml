@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NativeAdFactoryImpl loads these by name via getIdentifier, which the resource shrinker cannot see. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@layout/list_tile_native_ad,@layout/medium_rectangle_native_ad" />
