@@ -183,8 +183,8 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
       _uidController.text = scannedUid.trim();
       _loadUserItems(scannedUid);
     } catch (e) {
-      setState(() => _isLoading = false);
       if (!mounted) return;
+      setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Couldn't read that QR code.")),
       );
