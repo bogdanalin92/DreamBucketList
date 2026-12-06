@@ -1,6 +1,8 @@
 package com.hcmmedia.bucketlist
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
@@ -88,9 +90,40 @@ class NativeAdFactoryImpl(
             nativeAdView.advertiserView?.visibility = View.INVISIBLE
         }
 
+        applyTheme(nativeAdView, customOptions)
+
         // Associate the native ad with the native ad view
         nativeAdView.setNativeAd(nativeAd)
 
         return nativeAdView
+    }
+
+    // Colours come from the Flutter theme (ARGB ints); fallbacks match the old light look.
+    private fun applyTheme(root: NativeAdView, options: Map<String, Any>?) {
+        fun color(key: String, fallback: Int): Int =
+            (options?.get(key) as? Number)?.toLong()?.toInt() ?: fallback
+
+        val isDark = options?.get("isDark") as? Boolean ?: false
+        val bg = color("background", if (isDark) Color.BLACK else Color.WHITE)
+        val fg = color("onBackground", if (isDark) Color.WHITE else Color.BLACK)
+        val accent = color("accent", Color.parseColor("#1A73E8"))
+        val onAccent = color("onAccent", Color.WHITE)
+        // Secondary text: onBackground at ~70% alpha keeps contrast on both themes.
+        val secondary = (fg and 0x00FFFFFF) or (0xB3 shl 24)
+
+        root.setBackgroundColor(bg)
+        (root.headlineView as? TextView)?.setTextColor(fg)
+        (root.bodyView as? TextView)?.setTextColor(secondary)
+        (root.advertiserView as? TextView)?.setTextColor(secondary)
+        (root.callToActionView as? Button)?.apply {
+            backgroundTintList = ColorStateList.valueOf(accent)
+            setTextColor(onAccent)
+        }
+        root.findViewById<TextView>(
+            context.resources.getIdentifier("ad_attribution", "id", context.packageName)
+        )?.apply {
+            setBackgroundColor(accent)
+            setTextColor(onAccent)
+        }
     }
 }

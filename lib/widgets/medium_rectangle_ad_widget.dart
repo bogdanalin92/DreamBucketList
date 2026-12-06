@@ -17,7 +17,7 @@ class MediumRectangleAdWidget extends StatelessWidget {
   Widget _content(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: Theme.of(context).colorScheme.surface, // matches the native ad
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: Theme.of(context).dividerColor.withOpacity(0.3),
@@ -42,11 +42,7 @@ class MediumRectangleAdWidget extends StatelessWidget {
             ),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: NativeAdWidget(
-                factoryId: 'mediumRectangle',
-                height: 300,
-                customOptions: const {'backgroundColor': 0xFFFFFFFF},
-              ),
+              child: NativeAdWidget(factoryId: 'mediumRectangle', height: 300),
             ),
           ],
         ),

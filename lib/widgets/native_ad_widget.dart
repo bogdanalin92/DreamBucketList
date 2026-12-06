@@ -17,21 +17,47 @@ class NativeAdWidget extends StatelessWidget {
     this.customOptions,
   }) : super(key: key);
 
+  /// Theme colours for the native ad factory (ARGB ints), merged with [extra].
+  static Map<String, Object> themeOptions(
+    ColorScheme scheme, [
+    Map<String, Object>? extra,
+  ]) => {
+    ...?extra,
+    'isDark': scheme.brightness == Brightness.dark,
+    'background': scheme.surface.toARGB32(),
+    'onBackground': scheme.onSurface.toARGB32(),
+    'accent': scheme.primary.toARGB32(),
+    'onAccent': scheme.onPrimary.toARGB32(),
+  };
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<bool>(
       valueListenable: context.read<AdService>().adsEnabled,
       builder:
           (_, enabled, __) =>
-              enabled ? _NativeAdLoader(widget: this) : const SizedBox.shrink(),
+              enabled
+                  // Platform view is created once; re-key so a theme change reloads it.
+                  ? _NativeAdLoader(
+                    key: ValueKey(scheme.brightness),
+                    widget: this,
+                    options: themeOptions(scheme, customOptions),
+                  )
+                  : const SizedBox.shrink(),
     );
   }
 }
 
 /// Loads the ad; only built once consent has enabled ads.
 class _NativeAdLoader extends StatefulWidget {
-  const _NativeAdLoader({required this.widget});
+  const _NativeAdLoader({
+    super.key,
+    required this.widget,
+    required this.options,
+  });
   final NativeAdWidget widget;
+  final Map<String, Object> options;
 
   @override
   State<_NativeAdLoader> createState() => _NativeAdWidgetState();
@@ -71,7 +97,7 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
       _nativeAd = NativeAd(
         adUnitId: adUnitId,
         factoryId: _w.factoryId,
-        customOptions: _w.customOptions,
+        customOptions: widget.options,
         listener: NativeAdListener(
           onAdLoaded: (ad) {
             debugPrint('Native ad loaded successfully: ${ad.adUnitId}');

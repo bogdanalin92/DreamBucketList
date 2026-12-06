@@ -21,23 +21,18 @@ class NativeAdItemWidget extends StatelessWidget {
   );
 
   Widget _content(BuildContext context) {
-    return Container(
+    final scheme = Theme.of(context).colorScheme;
+    // Outlined, flat card so ads read as distinct from shadowed dream cards.
+    return Card(
       margin: margin,
-      decoration: BoxDecoration(
+      elevation: 0,
+      color: scheme.surface, // matches the native ad background
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.3),
-            spreadRadius: 1,
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        side: BorderSide(color: scheme.outline),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8.0),
-        child: NativeAdWidget(factoryId: 'listTile', height: height),
-      ),
+      child: NativeAdWidget(factoryId: 'listTile', height: height),
     );
   }
 }
