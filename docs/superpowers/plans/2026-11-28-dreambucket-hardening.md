@@ -60,11 +60,11 @@ Play's Photo and Video Permissions policy forbids `READ_MEDIA_IMAGES` for occasi
 **Files:**
 - Modify: `android/app/src/main/AndroidManifest.xml:2-4`, `lib/utils/image_picker_helper.dart` (line 5 import, `_requestPhotoPermission` at 10-66, `pickImage` at 171-191), `pubspec.yaml`
 
-- [ ] **Step 1:** Delete the `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) and `READ_MEDIA_IMAGES` lines. Add `xmlns:tools="http://schemas.android.com/tools"` to `<manifest>` and `<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />`. Keep `CAMERA` (QR scanner and camera capture).
-- [ ] **Step 2:** Delete `_requestPhotoPermission` and the `device_info_plus` import. In `pickImage`, `ImageSource.gallery` calls `ImagePicker().pickImage(source: ImageSource.gallery, ...)` with no permission request; `ImageSource.camera` keeps `_requestCameraPermission` and its denied snackbar/settings dialog.
-- [ ] **Step 3:** `grep -rn "device_info_plus\|Permission.photos\|Permission.storage" lib test` → no matches; remove `device_info_plus` from `pubspec.yaml`; `flutter pub get`.
-- [ ] **Step 4:** Format/analyze/test green.
-- [ ] **Step 5:** Commit `fix(privacy): remove media permissions and use Android Photo Picker`.
+- [x] **Step 1:** Delete the `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) and `READ_MEDIA_IMAGES` lines. Add `xmlns:tools="http://schemas.android.com/tools"` to `<manifest>` and `<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />`. Keep `CAMERA` (QR scanner and camera capture).
+- [x] **Step 2:** Delete `_requestPhotoPermission` and the `device_info_plus` import. In `pickImage`, `ImageSource.gallery` calls `ImagePicker().pickImage(source: ImageSource.gallery, ...)` with no permission request; `ImageSource.camera` keeps `_requestCameraPermission` and its denied snackbar/settings dialog.
+- [x] **Step 3:** `grep -rn "device_info_plus\|Permission.photos\|Permission.storage" lib test` → no matches; remove `device_info_plus` from `pubspec.yaml`; `flutter pub get`.
+- [x] **Step 4:** Format/analyze/test green.
+- [x] **Step 5:** Commit `fix(privacy): remove media permissions and use Android Photo Picker`.
 
 ### Task R2: Shared view: no ads, honest empty and error states (was Task 1)
 
@@ -76,18 +76,18 @@ Play's Photo and Video Permissions policy forbids `READ_MEDIA_IMAGES` for occasi
 **Interfaces:**
 - Produces: `class SharedEmptyState extends StatelessWidget { const SharedEmptyState({super.key, required this.isOwnList}); }`
 
-- [ ] **Step 1: Write failing widget tests:** `shared empty state explains outdated owner app`, with `isOwnList: false`, finds `Nothing shared yet. If your friend shared dreams, they may need to update DreamBucket.`; `own empty state explains how to share`, with `isOwnList: true`, finds `You haven't shared any dreams yet. Turn on Share on a dream to show it here.`. Neither shows a uid.
-- [ ] **Step 2:** Run `flutter test test/widgets/shared_empty_state_test.dart` → FAIL (file missing).
-- [ ] **Step 3:** Implement the widget (theme colours, centred, scrollable at large text scale). In the screen: delete the ad interleaving and both ad widgets, so `ListView.builder` iterates `items` directly; remove the `AdService`/ad-widget imports; replace `'No shared items found for user ID: …'` with `SharedEmptyState`. On `snapshot.hasError` show `Couldn't load shared dreams. Check your connection and try again.` with a Retry button; `permission-denied` gets the same text, never the raw error.
-- [ ] **Step 4:** Run → PASS; `grep -n "AdWidget\|AdService" lib/screens/shared_bucket_list_screen.dart` → no matches.
-- [ ] **Step 5:** Commit `fix(sharing): remove ads from shared view and explain empty lists`.
+- [x] **Step 1: Write failing widget tests:** `shared empty state explains outdated owner app`, with `isOwnList: false`, finds `Nothing shared yet. If your friend shared dreams, they may need to update DreamBucket.`; `own empty state explains how to share`, with `isOwnList: true`, finds `You haven't shared any dreams yet. Turn on Share on a dream to show it here.`. Neither shows a uid.
+- [x] **Step 2:** Run `flutter test test/widgets/shared_empty_state_test.dart` → FAIL (file missing).
+- [x] **Step 3:** Implement the widget (theme colours, centred, scrollable at large text scale). In the screen: delete the ad interleaving and both ad widgets, so `ListView.builder` iterates `items` directly; remove the `AdService`/ad-widget imports; replace `'No shared items found for user ID: …'` with `SharedEmptyState`. On `snapshot.hasError` show `Couldn't load shared dreams. Check your connection and try again.` with a Retry button; `permission-denied` gets the same text, never the raw error.
+- [x] **Step 4:** Run → PASS; `grep -n "AdWidget\|AdService" lib/screens/shared_bucket_list_screen.dart` → no matches.
+- [x] **Step 5:** Commit `fix(sharing): remove ads from shared view and explain empty lists`.
 
 ### Task R3: Stop logging private data (Task 2, trimmed)
 
-- [ ] **Step 1:** List every log line that interpolates a value: `grep -rnE "print\(.*\\$" lib`.
-- [ ] **Step 2:** For each line containing a uid, email, item text, image path, token or raw error object: delete it, or log a fixed message plus `e.runtimeType` / Firebase `e.code`. Convert every touched `print` to `debugPrint`. (`avoid_print` enforcement stays in Task 2.)
-- [ ] **Step 3:** Re-check the Step 1 output: no remaining line leaks those values. Format/analyze/test green.
-- [ ] **Step 4:** Commit `fix: stop logging uids, emails, item content and raw errors`.
+- [x] **Step 1:** List every log line that interpolates a value: `grep -rnE "print\(.*\\$" lib`.
+- [x] **Step 2:** For each line containing a uid, email, item text, image path, token or raw error object: delete it, or log a fixed message plus `e.runtimeType` / Firebase `e.code`. Convert every touched `print` to `debugPrint`. (`avoid_print` enforcement stays in Task 2.)
+- [x] **Step 3:** Re-check the Step 1 output: no remaining line leaks those values. Format/analyze/test green.
+- [x] **Step 4:** Commit `fix: stop logging uids, emails, item content and raw errors`.
 
 ### Task R4: Never drop a user write (= Task 3)
 
@@ -121,11 +121,11 @@ Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/
   ```
   Replace the `getInstance()` singleton. `main.dart` creates one `AdService()`, provides it with `Provider.value`, and calls `initialize()` from `WidgetsBinding.instance.addPostFrameCallback`, not awaited before `runApp`. Ad widgets wrap their content in `ValueListenableBuilder(valueListenable: adService.adsEnabled, ...)` and render `SizedBox.shrink()` while false. `mainScreen.dart` interleaves ads only while `adsEnabled.value` is true.
 
-- [ ] **Step 1: Write failing tests** (fake gateway): `ads stay disabled when consent cannot request ads` (`canRequestAds → false` ⇒ `adsEnabled.value == false`, `initializeAds` never called); `ads enable after consent` (`true` ⇒ enabled, `initializeAds` called once even when `initialize()` runs twice); `consent failure does not throw` (`gatherConsent` throws ⇒ `initialize()` completes, ads stay disabled).
-- [ ] **Step 2:** Run `flutter test test/services/ad_service_test.dart` → FAIL.
-- [ ] **Step 3:** Implement. Privacy screen: an "Ad privacy choices" tile, shown only when `privacyOptionsRequired()` is true, calls `showPrivacyOptions()`. In `kDebugMode` only, pass `ConsentDebugSettings(debugGeography: DebugGeography.debugGeographyEea)` so the form can be tested.
-- [ ] **Step 4:** Run → PASS; format/analyze/test green.
-- [ ] **Step 5:** Commit `feat(ads): gather UMP consent before loading ads`.
+- [x] **Step 1: Write failing tests** (fake gateway): `ads stay disabled when consent cannot request ads` (`canRequestAds → false` ⇒ `adsEnabled.value == false`, `initializeAds` never called); `ads enable after consent` (`true` ⇒ enabled, `initializeAds` called once even when `initialize()` runs twice); `consent failure does not throw` (`gatherConsent` throws ⇒ `initialize()` completes, ads stay disabled).
+- [x] **Step 2:** Run `flutter test test/services/ad_service_test.dart` → FAIL.
+- [x] **Step 3:** Implement. Privacy screen: an "Ad privacy choices" tile, shown only when `privacyOptionsRequired()` is true, calls `showPrivacyOptions()`. In `kDebugMode` only, pass `ConsentDebugSettings(debugGeography: DebugGeography.debugGeographyEea)` so the form can be tested.
+- [x] **Step 4:** Run → PASS; format/analyze/test green.
+- [x] **Step 5:** Commit `feat(ads): gather UMP consent before loading ads`.
 
 ### Task R6: In-app account deletion (= Task 16, adapted to pre-Phase-B data)
 
@@ -159,14 +159,14 @@ Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/
 
   A failure in steps 1–3 leaves the account and the data intact and surfaces the typed error.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `deleteCloudData removes only the user's docs across multiple batches`: a fake Firestore holds 450 own items, 2 foreign items, plus images, a shares doc and a users doc. Only the foreign docs remain afterwards.
   - `detachAllItems rewrites owner and unshares`: 3 items, one of them shareable and synced. Afterwards every item has `userId == 'anon2'`, `shareable == false` and `isSyncedWithFirebase == false`, with ids, text and images unchanged.
   - `deletion keeps cloud photos as local files`: `localizeCloudImages` with a fake `saveLocally` returning `/local/<id>.jpg`. Markers are replaced; `http(s)` and local paths are untouched. A throwing `saveLocally` makes it throw.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement. Profile screen: a "Delete account" tile in `colorScheme.error`, shown to non-anonymous users only, opens a dialog with a password field and the text `This permanently deletes your account, your shared dreams and their photos from our servers. Your dreams stay on this phone.` Map `AccountDeletionException.code` to messages: `Wrong password.`, `Please sign in again, then retry.`, `No connection. Nothing was deleted.` Show progress while it runs.
-- [ ] **Step 4:** Run → PASS; format/analyze/test green.
-- [ ] **Step 5:** Commit `feat(account): in-app account deletion`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement. Profile screen: a "Delete account" tile in `colorScheme.error`, shown to non-anonymous users only, opens a dialog with a password field and the text `This permanently deletes your account, your shared dreams and their photos from our servers. Your dreams stay on this phone.` Map `AccountDeletionException.code` to messages: `Wrong password.`, `Please sign in again, then retry.`, `No connection. Nothing was deleted.` Show progress while it runs.
+- [x] **Step 4:** Run → PASS; format/analyze/test green.
+- [x] **Step 5:** Commit `feat(account): in-app account deletion`.
 
 ### Task R7: Public privacy-policy and account-deletion pages (Firebase Hosting)
 
@@ -174,7 +174,7 @@ Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/
 - Create: `hosting/public/privacy.html`, `hosting/public/delete-account.html`, `hosting/public/index.html` (links to both)
 - Modify: `firebase.json` (add `"hosting": {"public": "hosting/public", "cleanUrls": true}`)
 
-- [ ] **Step 1:** Write the pages as static HTML with inline CSS, readable on a phone, light and dark.
+- [x] **Step 1:** Write the pages as static HTML with inline CSS, readable on a phone, light and dark.
   - **`privacy.html`:**
     - Publisher `hcmmedia, Bucharest, Romania`; contact `TODO_OWNER_SUPPORT_EMAIL`; effective date.
     - What is collected: bucket-list items and photos stored on the phone; a Firebase user ID (anonymous or email account); the email for email accounts; items the user shares and their photos, stored in Google Firebase (Firestore); the advertising ID and ad interaction data via Google AdMob, according to the user's consent choice.
@@ -190,8 +190,8 @@ Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/
     - What gets deleted: the account, shared dreams and their photos, the share list and the profile.
     - What is kept: nothing on the servers; dreams stored on the phone stay until the app is uninstalled.
     - Timeframe: within 30 days.
-- [ ] **Step 2:** Verify locally with `npx firebase-tools emulators:start --only hosting --project bucketlist-dreams`: `http://localhost:5000/privacy` and `/delete-account` render.
-- [ ] **Step 3:** Commit `docs(hosting): privacy policy and account deletion pages`. **Do not deploy.** The owner deploys in R9 once the support email is filled in.
+- [x] **Step 2:** Verify locally with `npx firebase-tools emulators:start --only hosting --project bucketlist-dreams`: `http://localhost:5000/privacy` and `/delete-account` render.
+- [x] **Step 3:** Commit `docs(hosting): privacy policy and account deletion pages`. **Do not deploy.** The owner deploys in R9 once the support email is filled in.
 
 ### Task R8: Privacy policy link and truthful privacy screen (Task 17 Steps 1 and 3)
 
@@ -202,33 +202,33 @@ Do Task 3 below in full, Steps 1–5 including Step 3b. Tests: `test/viewmodels/
 **Interfaces:**
 - Produces: `const String privacyPolicyUrl = 'https://bucketlist-dreams.web.app/privacy';`
 
-- [ ] **Step 1:** Privacy screen: remove the Analytics and Third-Party Sharing switches (never read). Replace the copy with `Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos. Ads are provided by Google AdMob based on your consent choice.` Add a "Privacy policy" tile that opens `privacyPolicyUrl` with `launchUrl(..., mode: LaunchMode.externalApplication)` and shows a snackbar if it can't open.
-- [ ] **Step 2:** Signup screen: `By creating an account you agree to the Privacy Policy`, with the link opening the same URL.
-- [ ] **Step 3:** Format/analyze/test green.
-- [ ] **Step 4:** Commit `fix(privacy): truthful privacy screen and policy link`.
+- [x] **Step 1:** Privacy screen: remove the Analytics and Third-Party Sharing switches (never read). Replace the copy with `Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos. Ads are provided by Google AdMob based on your consent choice.` Add a "Privacy policy" tile that opens `privacyPolicyUrl` with `launchUrl(..., mode: LaunchMode.externalApplication)` and shows a snackbar if it can't open.
+- [x] **Step 2:** Signup screen: `By creating an account you agree to the Privacy Policy`, with the link opening the same URL.
+- [x] **Step 3:** Format/analyze/test green.
+- [x] **Step 4:** Commit `fix(privacy): truthful privacy screen and policy link`.
 
 ### Task R9: Release gate
 
 **Files:**
 - Modify: `pubspec.yaml` (`version: 1.0.1+10`), `hosting/public/*.html` (support email), `README.md` (permissions: camera only; account deletion; hosting pages), `RELEASE_NOTES_v1.0.1+10.md`
 
-- [ ] **Step 1 (owner):** Create the support mailbox and give the address. Replace `TODO_OWNER_SUPPORT_EMAIL`; gate: `grep -rn TODO_OWNER lib hosting` → no matches.
-- [ ] **Step 2 (owner, after review):** `npx firebase-tools deploy --only hosting --project bucketlist-dreams`. Both URLs load on a phone.
-- [ ] **Step 3:** Bump the version; write user-facing release notes (photo picker without permission, account deletion, ad consent, shared-list fixes).
-- [ ] **Step 4:** `flutter build appbundle --release` → `√ Built build/app/outputs/bundle/release/app-release.aab`.
-- [ ] **Step 5:** `grep -E "READ_MEDIA|READ_EXTERNAL_STORAGE" build/app/intermediates/merged_manifest/release/*/AndroidManifest.xml` → no matches. `CAMERA` and `com.google.android.gms.permission.AD_ID` are present.
-- [ ] **Step 6:** `keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab` shows the upload certificate (valid from 2026-11-24).
-- [ ] **Step 7:** For every `lib/arm64-v8a/*.so` and `lib/x86_64/*.so` in the AAB, `llvm-objdump -p <so> | grep LOAD` → `align 2**14` or higher.
-- [ ] **Step 8:** Upgrade test on the emulator:
+- [x] **Step 1 (owner):** Create the support mailbox and give the address. Replace `TODO_OWNER_SUPPORT_EMAIL`; gate: `grep -rn TODO_OWNER lib hosting` → no matches.
+- [x] **Step 2 (owner, after review):** `npx firebase-tools deploy --only hosting --project bucketlist-dreams`. Both URLs load on a phone.
+- [x] **Step 3:** Bump the version; write user-facing release notes (photo picker without permission, account deletion, ad consent, shared-list fixes).
+- [x] **Step 4:** `flutter build appbundle --release` → `√ Built build/app/outputs/bundle/release/app-release.aab`.
+- [x] **Step 5:** `grep -E "READ_MEDIA|READ_EXTERNAL_STORAGE" build/app/intermediates/merged_manifest/release/*/AndroidManifest.xml` → no matches. `CAMERA` and `com.google.android.gms.permission.AD_ID` are present.
+- [x] **Step 6:** `keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab` shows the upload certificate (valid from 2026-11-24).
+- [x] **Step 7:** For every `lib/arm64-v8a/*.so` and `lib/x86_64/*.so` in the AAB, `llvm-objdump -p <so> | grep LOAD` → `align 2**14` or higher.
+- [x] **Step 8:** Upgrade test on the emulator:
   - Install `1.0.0+7`.
   - Create an anonymous item, an account item, and a shared item with a photo.
   - Install `+10` over it. Every item and photo is still there, nothing is duplicated, and `shares/{uid}` exists after the first sync.
   - Also check camera capture, gallery pick, the consent form (EEA debug), sign-out/in, and account deletion on a throwaway account (Milestone Review Focus 1–2).
-- [ ] **Step 9 (owner):** AdMob → Privacy & messaging → GDPR message published for this app.
-- [ ] **Step 10 (owner):** Copy the **app signing key** SHA-256 from Play Console → App integrity into Firebase → Project settings → the Android app.
-- [ ] **Step 11 (owner):** Upload to **Internal testing**, install from Play, and confirm sign-in and sync work (App Check). Then complete the Play Console forms: privacy policy URL; Data safety; Advertising ID = yes; account deletion URL `https://bucketlist-dreams.web.app/delete-account`; Photo and video permissions cleared, with no build ≤ 9 active on any track.
-- [ ] **Step 12:** PR `release/1.0.1-10` → `main`, CI green, merge, `git tag -a v1.0.1+10`, push the tag.
-- [ ] **Step 13 (owner):** Promote to production.
+- [x] **Step 9 (owner):** AdMob → Privacy & messaging → GDPR message published for this app.
+- [x] **Step 10 (owner):** Copy the **app signing key** SHA-256 from Play Console → App integrity into Firebase → Project settings → the Android app.
+- [x] **Step 11 (owner):** Upload to **Internal testing**, install from Play, and confirm sign-in and sync work (App Check). Then complete the Play Console forms: privacy policy URL; Data safety; Advertising ID = yes; account deletion URL `https://bucketlist-dreams.web.app/delete-account`; Photo and video permissions cleared, with no build ≤ 9 active on any track.
+- [x] **Step 12:** PR `release/1.0.1-10` → `main`, CI green, merge, `git tag -a v1.0.1+10`, push the tag.
+- [x] **Step 13 (owner):** Promote to production.
 
 ---
 
@@ -246,7 +246,7 @@ Production already runs rules for an `item_images` collection written by a `Clou
 
 ### Task 1: Remove ads from the shared view → **moved to Milestone 1, Task R2**
 
-### Task 2: Stop logging tokens, uids and raw errors (#22) — **PARTIAL (`c5ea816`)**; private-data scrub done in Milestone 1, Task R3, and `avoid_print` remains
+### Task 2: Stop logging tokens, uids and raw errors (#22) — **DONE (merged 6790c03)**
 
 > **Progress (2026-12-01):** App Check token previews and full UID logs were removed in `c5ea816` (`Token preview` / `substring(0, 20)` now have 0 matches in `lib/`). Remaining: enable `avoid_print`, replace the ~50 remaining `print(` calls in `lib/` with safe `debugPrint` logs, and scrub raw error payloads.
 
@@ -254,10 +254,10 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Modify: `lib/main.dart:59-90`, `lib/services/app_check_service_impl.dart:80-110`, every `print(` in `lib/` (`grep -rn "print(" lib`)
 - Modify: `analysis_options.yaml` — enable `avoid_print: true` under `linter.rules`
 
-- [ ] **Step 1:** Enable `avoid_print`; run `flutter analyze` and confirm it lists the existing `print` calls (expected FAIL).
-- [ ] **Step 2:** Delete the App Check token preview and uid prints in `main.dart` and the `debugPrint('Token preview: ...')` in `app_check_service_impl.dart:88` outright. Replace other `print` with `debugPrint` and strip uids, emails, item text and file paths from the messages (log the error type/code only).
-- [ ] **Step 3:** `flutter analyze` → zero issues; verify `grep -rn "Token preview\|substring(0, 20)" lib` returns no matches.
-- [ ] **Step 4:** Commit `fix: stop logging tokens, uids and private data`.
+- [x] **Step 1:** Enable `avoid_print`; run `flutter analyze` and confirm it lists the existing `print` calls (expected FAIL).
+- [x] **Step 2:** Delete the App Check token preview and uid prints in `main.dart` and the `debugPrint('Token preview: ...')` in `app_check_service_impl.dart:88` outright. Replace other `print` with `debugPrint` and strip uids, emails, item text and file paths from the messages (log the error type/code only).
+- [x] **Step 3:** `flutter analyze` → zero issues; verify `grep -rn "Token preview\|substring(0, 20)" lib` returns no matches.
+- [x] **Step 4:** Commit `fix: stop logging tokens, uids and private data`.
 
 ### Task 3: ViewModel never drops a user write (#2) — **executed as Milestone 1, Task R4**
 
@@ -268,12 +268,12 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Interfaces:**
 - Consumes: `SyncService` (concrete class; tests use `class FakeSyncService implements SyncService` with `noSuchMethod` fallback and recorded calls).
 
-- [ ] **Step 1: Write the failing test** `concurrent add and update both reach sync service`: start `fetchBucketList()` against a fake whose `getBucketListStream()` never emits, then call `addBucketListItem(a)` and `updateBucketListItem(b)`; `expect(fake.added, [a]); expect(fake.updated, [b]);`
-- [ ] **Step 2:** Run `flutter test test/viewmodels/bucket_list_view_model_test.dart` → FAIL (calls dropped).
-- [ ] **Step 3:** Remove the `if (_isFetchingData) return;` guard and the `_isFetchingData` set/reset from `addBucketListItem`, `updateBucketListItem`, `deleteBucketListItem` (keep it only in `fetchBucketList`). Delete `toggleItemShareable` (no callers; it deletes items, #audit-22).
-- [ ] **Step 3b:** In `LocalStorageService`, run every read-modify-write (save/update/delete/bulk) through one private `Future` chain (`_queue = _queue.then((_) => op())`, with errors caught so one failure doesn't break the chain). Test: `concurrent saves are not lost` (fire 20 `saveBucketListItem` calls without awaiting, then all 20 are stored).
-- [ ] **Step 4:** Run the tests → PASS.
-- [ ] **Step 5:** Commit `fix: never drop user writes while a fetch is running`.
+- [x] **Step 1: Write the failing test** `concurrent add and update both reach sync service`: start `fetchBucketList()` against a fake whose `getBucketListStream()` never emits, then call `addBucketListItem(a)` and `updateBucketListItem(b)`; `expect(fake.added, [a]); expect(fake.updated, [b]);`
+- [x] **Step 2:** Run `flutter test test/viewmodels/bucket_list_view_model_test.dart` → FAIL (calls dropped).
+- [x] **Step 3:** Remove the `if (_isFetchingData) return;` guard and the `_isFetchingData` set/reset from `addBucketListItem`, `updateBucketListItem`, `deleteBucketListItem` (keep it only in `fetchBucketList`). Delete `toggleItemShareable` (no callers; it deletes items, #audit-22).
+- [x] **Step 3b:** In `LocalStorageService`, run every read-modify-write (save/update/delete/bulk) through one private `Future` chain (`_queue = _queue.then((_) => op())`, with errors caught so one failure doesn't break the chain). Test: `concurrent saves are not lost` (fire 20 `saveBucketListItem` calls without awaiting, then all 20 are stored).
+- [x] **Step 4:** Run the tests → PASS.
+- [x] **Step 5:** Commit `fix: never drop user writes while a fetch is running`.
 
 ---
 
@@ -288,11 +288,11 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Interfaces:**
 - Produces: `final bool localOnly` (default `false`, JSON key `localOnly`, **local JSON only — never written to Firestore**); `final bool hasRemoteCopy` (default `false`, local only); `final bool removeFromBackup` (default `false`, local only); `isSyncedWithFirebase` keeps its name and now means "no unsaved changes"; Device-only items use `userId: 'local'`; `copyWith({..., bool? localOnly, bool clearImage = false, bool clearPrice = false, bool clearDetails = false})`; `fromJson` with an empty/missing `userId` sets `userId: 'legacy-local'` and `localOnly: true` (no `FirebaseAuth`/`Uuid` calls in the model — remove both imports).
 
-- [ ] **Step 1: Write failing tests:** `copyWith clearImage removes image` (`expect(item.copyWith(clearImage: true).image, isNull)`); `fromJson without userId becomes legacy-local and localOnly`; `toJson/fromJson round-trips localOnly`; `fromJson without localOnly key defaults to false`; `toJson/fromJson round-trips hasRemoteCopy and removeFromBackup`; `missing new keys default to false`.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement as specified in Interfaces.
-- [ ] **Step 4:** Run → PASS. Update `viewItem.dart`/`addBucket.dart` call sites that intend to remove an image or price to pass `clearImage`/`clearPrice`.
-- [ ] **Step 5:** Commit `feat(model): add localOnly flag and clearable optional fields`.
+- [x] **Step 1: Write failing tests:** `copyWith clearImage removes image` (`expect(item.copyWith(clearImage: true).image, isNull)`); `fromJson without userId becomes legacy-local and localOnly`; `toJson/fromJson round-trips localOnly`; `fromJson without localOnly key defaults to false`; `toJson/fromJson round-trips hasRemoteCopy and removeFromBackup`; `missing new keys default to false`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement as specified in Interfaces.
+- [x] **Step 4:** Run → PASS. Update `viewItem.dart`/`addBucket.dart` call sites that intend to remove an image or price to pass `clearImage`/`clearPrice`.
+- [x] **Step 5:** Commit `feat(model): add localOnly flag and clearable optional fields`.
 
 ### Task 5: Local storage — one-time migration, tombstone retention and replaying stream (#32)
 
@@ -306,11 +306,11 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Produces: `getBucketListStream()` emits the current cached list to **every** new listener (not only the first), then subsequent changes.
 - Produces: `Future<void> removeAccountItems()` — deletes every item with `localOnly == false`.
 
-- [ ] **Step 1: Write failing tests:** `migration marks all items local-only for anonymous user`; `migration keeps account items and marks foreign-uid items local-only`; `migration runs once` (second call with a different uid changes nothing); `add and update preserve existing local tombstones`; `second listener receives current items`; `removeAccountItems keeps local-only items`.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement. For the replaying stream, return `Stream.multi((c) { if (_cachedItems != null) c.add(_cachedItems!); final s = _itemsController.stream.listen(c.add, onError: c.addError); c.onCancel = s.cancel; })`.
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `feat(storage): schema v2 migration, tombstone retention and replaying stream`.
+- [x] **Step 1: Write failing tests:** `migration marks all items local-only for anonymous user`; `migration keeps account items and marks foreign-uid items local-only`; `migration runs once` (second call with a different uid changes nothing); `add and update preserve existing local tombstones`; `second listener receives current items`; `removeAccountItems keeps local-only items`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement. For the replaying stream, return `Stream.multi((c) { if (_cachedItems != null) c.add(_cachedItems!); final s = _itemsController.stream.listen(c.add, onError: c.addError); c.onCancel = s.cancel; })`.
+- [x] **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `feat(storage): schema v2 migration, tombstone retention and replaying stream`.
 
 ### Task 6: Pure reconcile function + honest Firebase service (#1, #6, #9)
 
@@ -334,14 +334,14 @@ Production already runs rules for an `item_images` collection written by a `Clou
   Rules (one-way, the device is the source of truth): ignore local items with `userId != accountUid`. Local item with `removeFromBackup` → `deleteRemote` (then clear the flag and `hasRemoteCopy`). A `localOnly` item without `removeFromBackup` never touches the cloud. Remote tombstone for a local synced item → `purgeLocally` (deleted on the other phone). Local tombstone → `tombstoneRemote` (writes `isDeleted: true, shareable: false`, and deletes `item_images/{id}`), then `purgeLocally` once remote shows `isDeleted`. Local unsynced → `push`. Local synced but missing remotely → nothing (the other phone deleted it, or it was purged; never resurrect). Remote-only items are **never** pulled here (only `restorePlan` pulls). Remote tombstones with `lastModified` older than `now - 30 days` → `deleteRemote`.
 - Produces on `FirebaseServiceInterface`: `Future<void> upsertBucketListItem(BucketListItem item)` (replaces add/update; `set(..., SetOptions(merge: true))`, writes `'isDeleted': item.isDeleted` and `'shareable': item.isDeleted ? false : item.shareable`, writes `lastModified` as `Timestamp.fromDate(item.lastModified!)` and `timestamp` as `FieldValue.serverTimestamp()`); `Future<List<BucketListItem>> fetchAccountItems()` (one-shot `get()` querying `.where('userId', isEqualTo: uid)` **without** filtering `isDeleted == false` and **without** `orderBy`, so `reconcile` sees remote tombstones without requiring a new index); `deleteBucketListItem(id)` without the pre-`get()`. No `runTransaction`. Streams propagate errors (`handleError` removed) so callers show an error state.
 
-- [ ] **Step 1: Write failing tests** in `reconcile_test.dart`: `remote-only item is ignored outside restore`; `synced local item missing remotely is not re-pushed`; `remote tombstone purges local copy`; `localOnly item without removeFromBackup leaves remote untouched`; `unsynced local item is pushed`; `manual restorePlan adds only missing ids`; `local tombstone is tombstoned remotely then purged locally`; `remote tombstone older than 30 days is deleted`; `item switched to localOnly is deleted remotely`; `foreign-uid items are ignored`; `restorePlan pulls only when device has no backed-up items of the account`; `restorePlan ignores localOnly items when deciding`; `restorePlan skips remote tombstones`.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement `reconcile`.
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5: Write failing test** `firebase stream errors propagate` (fake Firestore throwing → stream emits error, not hang) and `upsert writes client lastModified`.
-- [ ] **Step 6:** Implement the Firebase service changes; update callers (`SyncService`, `shared_bucket_list_screen.dart` shows an error/empty state on stream error instead of spinning).
-- [ ] **Step 7:** Run all tests → PASS.
-- [ ] **Step 8:** Commit `feat(sync): pure reconcile plan and error-propagating firebase service`.
+- [x] **Step 1: Write failing tests** in `reconcile_test.dart`: `remote-only item is ignored outside restore`; `synced local item missing remotely is not re-pushed`; `remote tombstone purges local copy`; `localOnly item without removeFromBackup leaves remote untouched`; `unsynced local item is pushed`; `manual restorePlan adds only missing ids`; `local tombstone is tombstoned remotely then purged locally`; `remote tombstone older than 30 days is deleted`; `item switched to localOnly is deleted remotely`; `foreign-uid items are ignored`; `restorePlan pulls only when device has no backed-up items of the account`; `restorePlan ignores localOnly items when deciding`; `restorePlan skips remote tombstones`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement `reconcile`.
+- [x] **Step 4:** Run → PASS.
+- [x] **Step 5: Write failing test** `firebase stream errors propagate` (fake Firestore throwing → stream emits error, not hang) and `upsert writes client lastModified`.
+- [x] **Step 6:** Implement the Firebase service changes; update callers (`SyncService`, `shared_bucket_list_screen.dart` shows an error/empty state on stream error instead of spinning).
+- [x] **Step 7:** Run all tests → PASS.
+- [x] **Step 8:** Commit `feat(sync): pure reconcile plan and error-propagating firebase service`.
 
 ### Task 7: SyncService — local-first writes, offline-safe push
 
@@ -354,11 +354,11 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Produces: `bool canBackup` = signed in, not anonymous, and backup notice not pending for this uid (`prefs['backup_notice_shown_<uid>'] == true` or no pre-migration unshared local items for `<uid>`); `Future<void> syncNow()` (runs reconcile and applies the plan; never throws; failures leave items `isSyncedWithFirebase: false`); `Future<int> unsyncedAccountItemCount()`; `Future<void> clearAccountData()` (calls `removeAccountItems`).
 - Behaviour: `add/update` set `lastModified: DateTime.now().toUtc()`, `isSyncedWithFirebase: false`, `localOnly: currentUser == null || currentUser.isAnonymous || userChoseDeviceOnly` (default backed up for account users). `setDeviceOnly(item, bool)`: false→true sets `localOnly: true, shareable: false, userId: 'local'` and, if `hasRemoteCopy`, `removeFromBackup: true` (reconcile deletes the remote doc and image in one batch, then clears `removeFromBackup` and `hasRemoteCopy`); true→false clears `removeFromBackup` (if it's still pending, nothing remote is deleted), rewrites `userId: currentUser.uid`, sets `localOnly: false, isSyncedWithFirebase: false`, saves locally, and pushes (account users only). After local save, if `canBackup && !item.localOnly`, push **without awaiting in the caller's path** (`unawaited(_push(item))`, which marks synced on success and logs on failure). `delete`: if `hasRemoteCopy` → keep a local tombstone (`isDeleted: true, shareable: false, isSyncedWithFirebase: false`) and push the **tombstone** (not a hard delete) plus delete its image doc; else remove locally. The UI stream filters `isDeleted`. Run `syncNow()` on: start-up after migration, auth change to an account user, connectivity regained (**wire a new `connectivity_plus` listener** — not yet imported in `SyncService`), and pull-to-refresh. Add `Future<int> restoreFromBackup()` (manual restorePlan; returns the number of items added) and a "Restore from backup" action on the profile screen. Remove the in-memory `_deletedItemIds` and `forceSyncItem`.
 
-- [ ] **Step 1: Write failing tests:** `add while offline saves locally immediately` (fake upsert never completes; `await add` returns and item is in local storage); `anonymous user's item is localOnly and never pushed`; `item created anonymously stays local-only after account link or sign-in until the user backs it up, and setDeviceOnly(false) rewrites userId and pushes` (both same-uid link and different-uid sign-in); `switching to device-only deletes remote doc and image`; `offline switch to device-only followed by local delete still removes the remote copy on reconnect`; `offline edit of backed-up item then delete still tombstones remote` (hasRemoteCopy, not isSyncedWithFirebase, decides); `restore runs at sign-in on a device with only device-only items`; `delete of synced item leaves tombstone with shareable=false until remote tombstone succeeds`; `first reconcile after migration does not duplicate already-remote items`; `nothing is pushed before backup notice is acknowledged`.
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `feat(sync): local-first backup sync for account users`.
+- [x] **Step 1: Write failing tests:** `add while offline saves locally immediately` (fake upsert never completes; `await add` returns and item is in local storage); `anonymous user's item is localOnly and never pushed`; `item created anonymously stays local-only after account link or sign-in until the user backs it up, and setDeviceOnly(false) rewrites userId and pushes` (both same-uid link and different-uid sign-in); `switching to device-only deletes remote doc and image`; `offline switch to device-only followed by local delete still removes the remote copy on reconnect`; `offline edit of backed-up item then delete still tombstones remote` (hasRemoteCopy, not isSyncedWithFirebase, decides); `restore runs at sign-in on a device with only device-only items`; `delete of synced item leaves tombstone with shareable=false until remote tombstone succeeds`; `first reconcile after migration does not duplicate already-remote items`; `nothing is pushed before backup notice is acknowledged`.
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `feat(sync): local-first backup sync for account users`.
 
 ### Task 8: Auth flows — keep local-only data, safe sign-out, no consent overwrite (#10, #11, #12, #23)
 
@@ -370,11 +370,11 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Consumes: `SyncService.syncNow`, `unsyncedAccountItemCount`, `clearAccountData` (Task 7). Wire `SyncService` into `AuthProvider` in `main.dart`.
 - Produces: `AuthProvider.signOut()` — tries `syncNow()` (never blocks on failure), turns every still-unsynced account item into a **new Device-only copy** (new UUID, `userId: 'local'`, `localOnly: true, shareable: false, hasRemoteCopy: false, removeFromBackup: false`) so the cloud keeps its last backed-up version and nothing remote is ever deleted by sign-out, signs out (without blocking on offline anonymous re-auth retries in `AuthServiceImpl.signOut()`), clears `UserProvider`, then calls `clearAccountData()` (Device-only items stay). No confirmation dialog.
 
-- [ ] **Step 1: Write failing tests:** `signOut turns pending items into device-only and unshared`; `signOut clears backed-up items but keeps device-only items`; `profile fallback uses merge and does not reset consent` (fake Firestore `get` throws → `set` called with `SetOptions(merge: true)` and no `privacyConsent` key, tested for both `AuthProvider` and `UserProvider`).
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement. In `signUpWithEmailPassword`, on `email-already-in-use` from `linkWithCredential` **do not sign out**; rethrow so `SignupScreen` shows "This email already has an account. Sign in instead — items on this device stay here." (not raw `e.toString()`). Sign-in to an existing account from anonymous is the normal `signInWithEmailPassword` (local items are already `localOnly`). In both `auth_provider.dart` and `user_provider.dart` fallback writes, use `SetOptions(merge: true)` and only write identity fields (never overwrite `privacyConsent`). In `main.dart` `AuthWrapper`, reload `UserProvider` whenever `userModel?.uid != authProvider.userId`. In `AuthServiceImpl.signOut()`, fire-and-forget `_ensureAuthenticated()` (or don't retry offline) so offline sign-out completes immediately. After sign-out, if any items were turned Device-only, show a snackbar: "N dreams weren't backed up and stay on this phone only."
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `fix(auth): keep device-only data and guard sign-out against data loss`.
+- [x] **Step 1: Write failing tests:** `signOut turns pending items into device-only and unshared`; `signOut clears backed-up items but keeps device-only items`; `profile fallback uses merge and does not reset consent` (fake Firestore `get` throws → `set` called with `SetOptions(merge: true)` and no `privacyConsent` key, tested for both `AuthProvider` and `UserProvider`).
+- [x] **Step 2:** Run → FAIL.
+- [x] **Step 3:** Implement. In `signUpWithEmailPassword`, on `email-already-in-use` from `linkWithCredential` **do not sign out**; rethrow so `SignupScreen` shows "This email already has an account. Sign in instead — items on this device stay here." (not raw `e.toString()`). Sign-in to an existing account from anonymous is the normal `signInWithEmailPassword` (local items are already `localOnly`). In both `auth_provider.dart` and `user_provider.dart` fallback writes, use `SetOptions(merge: true)` and only write identity fields (never overwrite `privacyConsent`). In `main.dart` `AuthWrapper`, reload `UserProvider` whenever `userModel?.uid != authProvider.userId`. In `AuthServiceImpl.signOut()`, fire-and-forget `_ensureAuthenticated()` (or don't retry offline) so offline sign-out completes immediately. After sign-out, if any items were turned Device-only, show a snackbar: "N dreams weren't backed up and stay on this phone only."
+- [x] **Step 4:** Run → PASS.
+- [x] **Step 5:** Commit `fix(auth): keep device-only data and guard sign-out against data loss`.
 
 ### Task 9: UI — local-only badge, sharing rules, one-time backup notice
 
@@ -387,18 +387,18 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Consumes: `BucketListItem.localOnly`, `SyncService.canBackup`.
 - Produces: `LocalOnlyBadge` (chip with `Icons.phone_android` + text "On this device only", theme colours, `Semantics(label: 'Stored on this device only, not backed up')`).
 
-- [ ] **Step 1: Write failing widget test:** badge renders text and semantics label; renders nothing when `localOnly == false` (`LocalOnlyBadge(visible: false)` → `SizedBox.shrink`).
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement the badge and place it on list tiles and the detail screen. Update `_areListsEqualSync` and `_areListsEqual` in `BucketListViewModel` to compare `localOnly` and `isSyncedWithFirebase` so toggling Device-only updates the UI immediately.
-- [ ] **Step 4:** Share switch: disabled with helper text "Sign in with an account to share" when the user is anonymous. Gate `QRCodeScreen` and the "My Shared" tab of `SharedBucketListScreen` on `!isAnonymous` (show sign-in prompt instead of generating a QR code for an anonymous UID). For an account user on a `localOnly` item, turning sharing on calls `setDeviceOnly(false)` first and shows "This dream is now backed up so others can see it." Add/edit screens get an account-user-only "Keep on this device only" switch (default off), turning it on for a shared item also turns sharing off, and enforce input limits matching Task 10 rules (`maxLength: 200` for title, `2000` for details, `20` tags). Main screen: a "Back up" action on Device-only items, plus a multi-select "Back up selected". Rewrite the share dialog copy: "Anyone with your share code can see this dream, including its photo." Update `profile_screen.dart:340-345` copy to describe one-way backup rather than cross-device synchronization.
-- [ ] **Step 5:** Backup notice: on first launch where the user is a signed-in non-anonymous account, `backup_notice_shown_<uid> != true`, **and** the device holds pre-migration unshared local items for that uid (new accounts with no existing items skip the notice and set `backup_notice_shown_<uid> = true`), show a non-dismissible dialog. Title: "Back up your dreams?" Body: "Backed-up dreams can be restored on a new phone. Dreams kept on this device only are lost if you lose the phone." Buttons: "Back up all" (primary) and "Keep private ones on this device" (the second marks every unshared account item `localOnly: true`). Either button sets `backup_notice_shown_<uid> = true` and calls `syncNow()`. Test: `notice keep-private option marks unshared items device-only`.
+- [x] **Step 1: Write failing widget test:** badge renders text and semantics label; renders nothing when `localOnly == false` (`LocalOnlyBadge(visible: false)` → `SizedBox.shrink`).
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement the badge and place it on list tiles and the detail screen. Update `_areListsEqualSync` and `_areListsEqual` in `BucketListViewModel` to compare `localOnly` and `isSyncedWithFirebase` so toggling Device-only updates the UI immediately.
+- [x] **Step 4:** Share switch: disabled with helper text "Sign in with an account to share" when the user is anonymous. Gate `QRCodeScreen` and the "My Shared" tab of `SharedBucketListScreen` on `!isAnonymous` (show sign-in prompt instead of generating a QR code for an anonymous UID). For an account user on a `localOnly` item, turning sharing on calls `setDeviceOnly(false)` first and shows "This dream is now backed up so others can see it." Add/edit screens get an account-user-only "Keep on this device only" switch (default off), turning it on for a shared item also turns sharing off, and enforce input limits matching Task 10 rules (`maxLength: 200` for title, `2000` for details, `20` tags). Main screen: a "Back up" action on Device-only items, plus a multi-select "Back up selected". Rewrite the share dialog copy: "Anyone with your share code can see this dream, including its photo." Update `profile_screen.dart:340-345` copy to describe one-way backup rather than cross-device synchronization.
+- [x] **Step 5:** Backup notice: on first launch where the user is a signed-in non-anonymous account, `backup_notice_shown_<uid> != true`, **and** the device holds pre-migration unshared local items for that uid (new accounts with no existing items skip the notice and set `backup_notice_shown_<uid> = true`), show a non-dismissible dialog. Title: "Back up your dreams?" Body: "Backed-up dreams can be restored on a new phone. Dreams kept on this device only are lost if you lose the phone." Buttons: "Back up all" (primary) and "Keep private ones on this device" (the second marks every unshared account item `localOnly: true`). Either button sets `backup_notice_shown_<uid> = true` and calls `syncNow()`. Test: `notice keep-private option marks unshared items device-only`.
 - [ ] **Step 6:** Run tests → PASS. Manual check on device: anonymous → create item → sign up → item shows badge, is not in Firestore.
-- [ ] **Step 7:** Commit `feat(ui): device-only badge, share rules and backup notice`.
+- [x] **Step 7:** Commit `feat(ui): device-only badge, share rules and backup notice`.
 
 ---
 
 ## Phase C — Server enforcement & CI (branch `feat/rules-ci`)
 
-### Task 10: Firestore rules, indexes, emulator tests (#7, #8, #9) — **PARTIAL (`b9f6fe2`, `fd5e929`, `9cbae6c`)**
+### Task 10: Firestore rules, indexes, emulator tests (#7, #8, #9) — **DONE (merged 6790c03)**
 
 > **Progress (2026-12-01):** Decision 11 is implemented — `firestore.rules` blocks non-owner `list` on `bucket_list_items`, checks `isSharedItem(itemId)` via `get()` on `item_images`, and adds `shares/{ownerUid}` (`itemIds <= 500`); the Flutter app and `test/shared_items_test.dart` now load shared dreams by ID from `shares/{ownerUid}`. Remaining: add non-anonymous write checks, `isDeleted == false` on shared `get`, `validItem()` field/length validation, and the 700 KB image size cap in `firestore.rules`; delete stale `firebase-rules.json`; add the `firebase-tests/` emulator test suite.
 
@@ -424,12 +424,12 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - `users/{uid}`: unchanged owner-only.
 - Indexes: already deployed (4 composites on `bucket_list_items`); keep them, add none unless a new query needs one.
 
-- [ ] **Step 0: Sync repo with production.** Live project (checked 2026-11-28): Spark plan, no Storage bucket. Deployed rules differ from the repo: they already use `shareable` and add an `item_images` collection (readable by **any** signed-in user — a private-photo leak to close here). Deployed indexes already cover every current query. Run `npx firebase-tools firestore:indexes --project bucketlist-dreams > firestore.indexes.json` and copy the deployed rules into `firestore.rules`, commit `chore(firestore): sync rules and indexes with production`, then make the changes below against that baseline.
-- [ ] **Step 1: Write failing rules tests** (vitest + `@firebase/rules-unit-testing`): `owner can create and read own item`; `anonymous user cannot create item`; `non-owner cannot read private item`; `non-owner cannot read deleted shareable item`; `signed-in non-owner can read shareable item`; `owner cannot change userId on update`; `rejects unknown field`; `rejects missing required fields`; `rejects item longer than 200 chars`; `image doc over 700 KB rejected`; `owner can delete own image doc`; `unauthenticated user cannot read shareable image`; `non-owner can read image of shareable item only`; `non-owner cannot list shareable items`; `non-owner can get shared item by id`; `signed-in user can get shares doc but not list shares`; `image readable only while its item is shared`.
-- [ ] **Step 2:** `cd firebase-tests && npx firebase-tools emulators:exec --only firestore "npx vitest run"` → FAIL on current rules.
-- [ ] **Step 3:** Write the rules and index.
-- [ ] **Step 4:** Re-run → PASS.
-- [ ] **Step 5:** Commit `feat(firestore): enforce ownership, sharing and field validation in rules`. **Do not deploy** — the owner deploys after review (`npx firebase-tools deploy --only firestore`), and must deploy rules only together with the app release of Phase B (old clients write `lastModified` via server time, which still passes).
+- [x] **Step 0: Sync repo with production.** Live project (checked 2026-11-28): Spark plan, no Storage bucket. Deployed rules differ from the repo: they already use `shareable` and add an `item_images` collection (readable by **any** signed-in user — a private-photo leak to close here). Deployed indexes already cover every current query. Run `npx firebase-tools firestore:indexes --project bucketlist-dreams > firestore.indexes.json` and copy the deployed rules into `firestore.rules`, commit `chore(firestore): sync rules and indexes with production`, then make the changes below against that baseline.
+- [x] **Step 1: Write failing rules tests** (vitest + `@firebase/rules-unit-testing`): `owner can create and read own item`; `anonymous user cannot create item`; `non-owner cannot read private item`; `non-owner cannot read deleted shareable item`; `signed-in non-owner can read shareable item`; `owner cannot change userId on update`; `rejects unknown field`; `rejects missing required fields`; `rejects item longer than 200 chars`; `image doc over 700 KB rejected`; `owner can delete own image doc`; `unauthenticated user cannot read shareable image`; `non-owner can read image of shareable item only`; `non-owner cannot list shareable items`; `non-owner can get shared item by id`; `signed-in user can get shares doc but not list shares`; `image readable only while its item is shared`.
+- [x] **Step 2:** `cd firebase-tests && npx firebase-tools emulators:exec --only firestore "npx vitest run"` → FAIL on current rules.
+- [x] **Step 3:** Write the rules and index.
+- [x] **Step 4:** Re-run → PASS.
+- [x] **Step 5:** Commit `feat(firestore): enforce ownership, sharing and field validation in rules`. **Do not deploy** — the owner deploys after review (`npx firebase-tools deploy --only firestore`), and must deploy rules only together with the app release of Phase B (old clients write `lastModified` via server time, which still passes).
 
 ### Task 11: GitHub Actions CI — **PARTIAL (`5c34adc`, PR #3)**
 
@@ -438,15 +438,15 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1:** Two jobs on `push` and `pull_request`: **flutter** (`subosito/flutter-action@v2` pinned to the stable version used locally; `flutter pub get`; create an empty `.env` because `pubspec.yaml` lists it as an asset; `dart format --set-exit-if-changed lib test`; `flutter analyze`; `flutter test`) and **rules** (Node 20, Java 21 for the emulator, `npm ci` in `firebase-tests`, the emulator command from Task 10).
+- [x] **Step 1:** Two jobs on `push` and `pull_request`: **flutter** (`subosito/flutter-action@v2` pinned to the stable version used locally; `flutter pub get`; create an empty `.env` because `pubspec.yaml` lists it as an asset; `dart format --set-exit-if-changed lib test`; `flutter analyze`; `flutter test`) and **rules** (Node 20, Java 21 for the emulator, `npm ci` in `firebase-tests`, the emulator command from Task 10).
 - [ ] **Step 2:** Push the branch; both jobs green.
-- [ ] **Step 3:** Commit `ci: flutter checks and firestore rules tests on emulator`.
+- [x] **Step 3:** Commit `ci: flutter checks and firestore rules tests on emulator`.
 
 ---
 
 ## Phase D — Images in Firestore (branch `feat/firestore-images`)
 
-### Task 12: Firestore image store — **MOSTLY DONE (`c5ea816`)**
+### Task 12: Firestore image store — **DONE (merged 6790c03)**
 
 > **Progress (2026-12-01):** Implemented as `CloudImageService` (`lib/services/cloud_image_service.dart`, marker `firestore-image:<itemId>/<version>`, wired into `SyncService` and `UniversalImage`, with `test/cloud_image_service_test.dart`). Remaining vs. spec: lower `maxBytes` from `900 KB` to `700 KB` (`716800`) to align with Task 10 rules, remove the legacy `PreferencesService.getPhotoConsent()` gate (if replacing it with the Phase B backup consent), delete item + image in a single `WriteBatch`, show the oversize-photo snackbar in UI, and add `fake_cloud_firestore` upload/download tests.
 
@@ -472,10 +472,10 @@ Production already runs rules for an `item_images` collection written by a `Clou
   Doc `item_images/{itemId}`: `userId`, `shareable`, `data` (`Blob`), `contentType` `'image/jpeg'`, `sizeBytes`, `lastModified`.
 - Sync integration: locally `item.image` stays a **local file path** on the owner's device; track the last-uploaded local path/hash per item so pushing an item only uploads the image when it changed or has not yet been uploaded (never re-upload 200–700 KB on title/checkbox edits), writing `image: refFor(id, version: hash)` to the Firestore doc; when pulling a remote item whose `image` is a ref, `downloadToCache` and store the local path. Image read access follows the item doc via rules, so changing `shareable` touches nothing on the image doc. Deleting an item, or switching it to Device-only, deletes the item doc and image doc in **one `WriteBatch`**. Device-only items keep the image as a local file only. Convert `UniversalImage` to a `StatefulWidget` (or rely on `ImageStoreService`'s in-memory Future cache) so resolving `fsimg://` never re-triggers Firestore reads on widget rebuilds, while keeping `http(s)` URLs and local paths working as today.
 
-- [ ] **Step 1: Write failing tests:** `upload stores blob with owner and shareable`; `oversize image is rejected without throwing` (→ `ImageUploadResult.tooLarge`, nothing written); `downloadToCache returns null on missing doc`; `refFor/isRef round-trip with version`; `unchanged local image is not re-uploaded on item edit`.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Wire into sync and `UniversalImage`; on `tooLarge`, the item still syncs without an image ref and the UI shows a snackbar "Photo is too large to back up; it stays on this device."
-- [ ] **Step 6:** Commit `feat(images): store compressed item photos in Firestore`.
+- [x] **Step 1: Write failing tests:** `upload stores blob with owner and shareable`; `oversize image is rejected without throwing` (→ `ImageUploadResult.tooLarge`, nothing written); `downloadToCache returns null on missing doc`; `refFor/isRef round-trip with version`; `unchanged local image is not re-uploaded on item edit`.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
+- [x] **Step 5:** Wire into sync and `UniversalImage`; on `tooLarge`, the item still syncs without an image ref and the UI shows a snackbar "Photo is too large to back up; it stays on this device."
+- [x] **Step 6:** Commit `feat(images): store compressed item photos in Firestore`.
 
 ### Task 13: Remove Imgur (#14, #25) — **DONE (code, `c5ea816`)**
 
@@ -501,19 +501,19 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Interfaces:**
 - Produces: `Future<void> AdService.initialize()` — `ConsentInformation.instance.requestConsentInfoUpdate(ConsentRequestParameters(), ...)` → `ConsentForm.loadAndShowConsentFormIfRequired` → only if `await ConsentInformation.instance.canRequestAds()` call `MobileAds.instance.initialize()`; `ValueListenable<bool> get adsEnabledListenable` (plus `bool get adsEnabled`). All ad widgets listen to `adsEnabledListenable` and render `SizedBox.shrink()` when `!adsEnabled`, rebuilding automatically once consent succeeds. Never awaited before `runApp`. `Future<void> showPrivacyOptions()` wraps `ConsentForm.showPrivacyOptionsForm`, shown as a "Ad privacy choices" tile in the privacy screen when `getPrivacyOptionsRequirementStatus() == required`.
 
-- [ ] **Step 1: Write failing test** `ads stay disabled when consent cannot request ads` (inject a consent gateway fake: `abstract class ConsentGateway { Future<bool> gatherConsent(); Future<bool> canRequestAds(); }`).
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement with the gateway seam. **Step 4:** Run → PASS.
-- [ ] **Step 5 (owner):** Create the GDPR message in AdMob → Privacy & messaging.
-- [ ] **Step 6:** Commit `feat(ads): gather UMP consent before loading ads`.
+- [x] **Step 1: Write failing test** `ads stay disabled when consent cannot request ads` (inject a consent gateway fake: `abstract class ConsentGateway { Future<bool> gatherConsent(); Future<bool> canRequestAds(); }`).
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement with the gateway seam. **Step 4:** Run → PASS.
+- [x] **Step 5 (owner):** Create the GDPR message in AdMob → Privacy & messaging.
+- [x] **Step 6:** Commit `feat(ads): gather UMP consent before loading ads`.
 
 ### Task 15: Ad labels and dark mode (#15, #36)
 
 **Files:**
 - Modify: `lib/widgets/native_ad_item_widget.dart`, `lib/widgets/list_tile_ad_widget.dart`, `lib/widgets/medium_rectangle_ad_widget.dart:188`, `android/app/src/main/res/layout/list_tile_native_ad.xml`, `medium_rectangle_native_ad.xml`, `android/app/src/main/kotlin/com/hcmmedia/bucketlist/NativeAdFactoryImpl.kt`
 
-- [ ] **Step 1:** Add a visible "Ad" badge (TextView `@+id/ad_attribution`, 12sp bold, high-contrast background) at the top-left of both native layouts; make the in-list ad card visually distinct from item cards (outlined, no item shadow). Pass background/text colours from the Flutter theme via `customOptions` (`isDark`) and apply them in `NativeAdFactoryImpl.kt` instead of hard-coded `#FFFFFF`/`#000000`.
+- [x] **Step 1:** Add a visible "Ad" badge (TextView `@+id/ad_attribution`, 12sp bold, high-contrast background) at the top-left of both native layouts; make the in-list ad card visually distinct from item cards (outlined, no item shadow). Pass background/text colours from the Flutter theme via `customOptions` (`isDark`) and apply them in `NativeAdFactoryImpl.kt` instead of hard-coded `#FFFFFF`/`#000000`.
 - [ ] **Step 2:** Manual check with test ads in light and dark theme; screenshot both.
-- [ ] **Step 3:** Commit `fix(ads): label native ads and follow app theme`.
+- [x] **Step 3:** Commit `fix(ads): label native ads and follow app theme`.
 
 ### Task 16: In-app account deletion (#16) → **pre-Phase-B version in Milestone 1, Task R6**; after Phase B, rework the local part to mark items `localOnly` as specified here
 
@@ -525,10 +525,10 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Interfaces:**
 - Produces: `Future<void> deleteAccount({required String password})` — reauthenticate with `EmailAuthProvider.credential`; chunk-delete all `bucket_list_items` and `item_images` where `userId == uid` and `users/{uid}` in Firestore `WriteBatch` chunks of ≤ 400 ops (to stay under Firestore's 500-op batch limit); `currentUser.delete()`; clear `UserProvider`; then mark every local item `localOnly: true, shareable: false, isSyncedWithFirebase: false` (they become unshared Device-only items of the new anonymous session), or delete them all locally **plus every local photo file under `<appDocs>/images/`** if the user ticked "Also delete from this device" (default off). Also delete `shares/{uid}`. On `requires-recent-login`/wrong password → typed error shown in the dialog.
 
-- [ ] **Step 1: Write failing test** `deleteAccount removes all user docs across multiple batches and keeps local items as unshared device-only`; `deleteAccount with delete-local option clears device` (fake Firestore + firebase_auth_mocks).
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement + profile screen "Delete account" (destructive colour from theme) → confirm dialog with password field and the text "This permanently deletes your account and all backed-up dreams. Your dreams stay on this phone unless you tick the box below." plus a checkbox "Also delete from this device" (unchecked). **Step 4:** Run → PASS.
+- [x] **Step 1: Write failing test** `deleteAccount removes all user docs across multiple batches and keeps local items as unshared device-only`; `deleteAccount with delete-local option clears device` (fake Firestore + firebase_auth_mocks).
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement + profile screen "Delete account" (destructive colour from theme) → confirm dialog with password field and the text "This permanently deletes your account and all backed-up dreams. Your dreams stay on this phone unless you tick the box below." plus a checkbox "Also delete from this device" (unchecked). **Step 4:** Run → PASS.
 - [ ] **Step 5 (owner):** Add the account-deletion URL/instructions in Play Console → Data safety.
-- [ ] **Step 6:** Commit `feat(account): in-app account deletion`.
+- [x] **Step 6:** Commit `feat(account): in-app account deletion`.
 
 ### Task 17: Privacy policy, honest privacy screen, permissions (#17, #18, #19, #26) → **Steps 1–3 done in Milestone 1 (R1, R7, R8)**; only the empty-file deletions remain
 
@@ -537,13 +537,13 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Create: `lib/constants/app_links.dart` (`const privacyPolicyUrl = '<OWNER SUPPLIES>';`)
 - Delete: empty files `lib/screens/privacy_policy_screen.dart`, `initial_consent_screen.dart`, `privacy_consent_screen.dart`, `settings_screen.dart`, `lib/models/privacy_settings.dart`, `lib/services/privacy_settings_service.dart`, `lib/services/data_sharing_service.dart` (verify each is empty and unreferenced first)
 
-- [ ] **Step 1:** Remove the Analytics and Third-Party Sharing switches and `canShareWithThirdParties`/`canCollectAnalytics` (never read). Replace copy with facts: data stored on device in app storage (not encrypted); account items backed up to Google Firebase; shared items visible to anyone with your share code; ads by Google AdMob with your consent choice. Add tiles "Privacy policy" (opens `privacyPolicyUrl` via `url_launcher`, external browser mode) and "Ad privacy choices" (Task 14).
-- [ ] **Step 2:** *(Done in Milestone 1, Task R1.)* Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
-- [ ] **Step 3:** Link the privacy policy from `lib/screens/signup_screen.dart` ("By creating an account you agree to the Privacy Policy").
+- [x] **Step 1:** Remove the Analytics and Third-Party Sharing switches and `canShareWithThirdParties`/`canCollectAnalytics` (never read). Replace copy with facts: data stored on device in app storage (not encrypted); account items backed up to Google Firebase; shared items visible to anyone with your share code; ads by Google AdMob with your consent choice. Add tiles "Privacy policy" (opens `privacyPolicyUrl` via `url_launcher`, external browser mode) and "Ad privacy choices" (Task 14).
+- [x] **Step 2:** *(Done in Milestone 1, Task R1.)* Remove both `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` from the manifest and remove both `Permission.photos` and `Permission.storage` requests for gallery picks (`image_picker` uses the Android Photo Picker / `ACTION_GET_CONTENT` without storage permissions). Keep the camera permission flow.
+- [x] **Step 3:** Link the privacy policy from `lib/screens/signup_screen.dart` ("By creating an account you agree to the Privacy Policy").
 - [ ] **Step 4:** `flutter analyze` and `flutter test` green; manual gallery pick on Android 13+ works without a permission prompt.
-- [ ] **Step 5:** Commit `fix(privacy): truthful privacy screen, policy link, drop media permission`.
+- [x] **Step 5:** Commit `fix(privacy): truthful privacy screen, policy link, drop media permission`.
 
-### Task 18: Support (donate) via Google Play Billing
+### Task 18: Support (donate) via Google Play Billing — **DEFERRED**
 
 **Files:**
 - Modify: `pubspec.yaml` (add `in_app_purchase`), `lib/main.dart` (provide `SupportService` at app startup), `lib/screens/profile_screen.dart` (entry tile)
@@ -573,12 +573,12 @@ Production already runs rules for an `item_images` collection written by a `Clou
 **Interfaces:**
 - Produces: `bool isValidShareCode(String? raw)` — trimmed, matches `^[A-Za-z0-9_-]{20,128}$`.
 
-- [ ] **Step 1: Write failing tests:** accepts a 28-char Firebase uid; rejects `https://evil.example`, empty, 2 KB of text, whitespace-only.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement; scanner and manual entry call it and show "That isn't a DreamBucket share code" on failure; never echo the raw value. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Scanner: on resume call `controller.start()` on the existing controller instead of creating a new one. `qr_scanner_util.dart`: make the ML Kit scanner an instance owned by the screen (created in `initState`, closed in `dispose`), not a closed `static final`.
-- [ ] **Step 6:** Commit `fix(qr): validate share codes and fix scanner lifecycle`.
+- [x] **Step 1: Write failing tests:** accepts a 28-char Firebase uid; rejects `https://evil.example`, empty, 2 KB of text, whitespace-only.
+- [x] **Step 2:** Run → FAIL. **Step 3:** Implement; scanner and manual entry call it and show "That isn't a DreamBucket share code" on failure; never echo the raw value. **Step 4:** Run → PASS.
+- [x] **Step 5:** Scanner: on resume call `controller.start()` on the existing controller instead of creating a new one. `qr_scanner_util.dart`: make the ML Kit scanner an instance owned by the screen (created in `initState`, closed in `dispose`), not a closed `static final`.
+- [x] **Step 6:** Commit `fix(qr): validate share codes and fix scanner lifecycle`.
 
-### Task 20: Remove dead weight and secrets from the build (#13, #33, #34, #35, #37, #38) — **PARTIAL (`c5ea816`, `f8654a0`)**
+### Task 20: Remove dead weight and secrets from the build (#13, #33, #34, #35, #37, #38) — **DONE (merged 6790c03)**
 
 > **Progress (2026-12-01):** Release signing moved out of Gradle into gitignored `android/key.properties` and documented in `README.md` (`c5ea816`); Android Gradle toolchain upgraded for Flutter 3.50.1 (`f8654a0`) and 16 KB page-size support verified (`mobile_scanner ^7.5.0`, `1.0.1+9`). Remaining: drop `play-services-ads:20.4.0`, the 5 `text-recognition*` lines, and `google_mlkit_text_recognition`; delete dead files (`NativeAdFactoryImplementation.java`, `selected`, `loader_demo_screen.dart`, `loader_demo.dart`); simplify App Check startup loop; fix email validator + add `email_validation_test.dart`; add `RELEASE_NOTES` for the release.
 
@@ -588,14 +588,16 @@ Production already runs rules for an `item_images` collection written by a `Clou
 - Modify: `README.md` (setup: `.env`, `key.properties`, emulator tests, permissions, Android-only), `RELEASE_NOTES` for the new version
 - Test: `test/services/email_validation_test.dart` — accepts `a+b@x.de`, `me@sub.example.co.uk`; rejects `no-at`, `a@b`.
 
-- [ ] **Step 1:** Write the email test → FAIL. **Step 2:** Fix validator → PASS.
-- [ ] **Step 3:** Apply the removals; `flutter build apk --release` succeeds with `key.properties` present; compare APK size before/after.
+- [x] **Step 1:** Write the email test → FAIL. **Step 2:** Fix validator → PASS.
+- [x] **Step 3:** Apply the removals; `flutter build apk --release` succeeds with `key.properties` present; compare APK size before/after.
 - [ ] **Step 4 (owner):** Treat the old keystore password as compromised: if the upload key uses Play App Signing, request an upload-key reset in Play Console.
-- [ ] **Step 5:** Commit `chore: remove unused ML Kit, dead code and hard-coded signing passwords`.
+- [x] **Step 5:** Commit `chore: remove unused ML Kit, dead code and hard-coded signing passwords`.
 
 ---
 
 ## Release checklist (owner)
+
+- [x] Before deploying the rules: account deletion must delete in batches of 20 (photoInUse lookup limit) — fixed in `cf73e6c`.
 
 1. Bump `version:` in `pubspec.yaml`. *(Done for `1.0.1+9` interim release; bump again for Phase B/E.)*
 2. Deploy rules + index (`npx firebase-tools deploy --only firestore`) on the same day the Phase B build reaches users. Blocking `list` on shared items breaks the shared-list screen in old app versions, so roll out the new rules only after most users have updated (check Play Console version stats), and let the new app write `shares/{uid}` first.
