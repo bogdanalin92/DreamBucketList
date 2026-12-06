@@ -55,6 +55,7 @@ class SyncService {
         onTimeout: () => _firebase.currentUser,
       );
       await _migrate(user);
+      unawaited(_removeAnonymousShares());
     } catch (e) {
       debugPrint('Sync start-up failed: ${e.runtimeType}');
     }
@@ -71,10 +72,21 @@ class SyncService {
   /// Nothing uploads until this succeeds; a failure is retried by [syncNow].
   Future<void> _migrate(User? user) async {
     try {
+      // Read before migrating: migration makes them Device-only and unshared.
+      final anonShared =
+          user != null && user.isAnonymous
+              ? [
+                for (final i in await _local.getAllItemsIncludingDeleted())
+                  if (i.userId == user.uid && i.shareable && !i.localOnly) i.id,
+              ]
+              : const <String>[];
       final migrated = await _local.migrateIfNeeded(
         currentUid: user?.uid,
         currentIsAnonymous: user?.isAnonymous ?? true,
       );
+      if (migrated && anonShared.isNotEmpty) {
+        await _prefs!.setStringList(_anonCleanupKey(user!.uid), anonShared);
+      }
       if (migrated && user != null && !user.isAnonymous) {
         final items = await _local.getBucketListItems();
         if (items.any(
@@ -96,6 +108,25 @@ class SyncService {
   }
 
   static String _pendingKey(String uid) => 'backup_notice_pending_$uid';
+  static String _anonCleanupKey(String uid) => 'anon_share_cleanup_$uid';
+
+  /// Items 1.0.1+13 shared while the user was anonymous are Device-only now:
+  /// their public cloud copies go. Best effort, retried every launch until
+  /// done; local data is never touched.
+  Future<void> _removeAnonymousShares() async {
+    final uid = _firebase.currentUser?.uid;
+    final prefs = _prefs;
+    if (uid == null || prefs == null) return;
+    final ids = prefs.getStringList(_anonCleanupKey(uid));
+    if (ids == null) return;
+    try {
+      await _firebase.removeSharedCopies(ids);
+      await prefs.remove(_anonCleanupKey(uid));
+    } catch (e) {
+      debugPrint('Removing old shared copies failed: ${e.runtimeType}');
+    }
+  }
+
   static String _shownKey(String uid) => 'backup_notice_shown_$uid';
 
   User? get _account {
@@ -256,6 +287,8 @@ class SyncService {
                 : c.copyWith(
                   localOnly: false,
                   removeFromBackup: false,
+                  // Sharing is only ever the user's explicit choice.
+                  shareable: false,
                   userId: account.uid,
                   isSyncedWithFirebase: false,
                   lastModified: _now(),

@@ -88,6 +88,14 @@ class FakeFirebase implements FirebaseServiceInterface {
   @override
   Future<void> publishSharedItems() async {}
 
+  int removeSharedFailures = 0;
+  final removedShared = <List<String>>[];
+  @override
+  Future<void> removeSharedCopies(List<String> ids) async {
+    removedShared.add(ids);
+    if (removeSharedFailures-- > 0) throw Exception('offline');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -610,4 +618,76 @@ void main() {
       expect((await stored('a'))!.userId, 'local');
     },
   );
+
+  test(
+    'items shared by an anonymous 1.0.1+13 user are removed from the cloud, retried next launch until done',
+    () async {
+      const anonUid = 'anon-uid';
+      final anonUser = _User(anonUid, isAnonymous: true);
+      Future<void> launch() async {
+        storage = FlakyStorage(await SharedPreferences.getInstance(), 0);
+        await storage.initialize();
+        sync = SyncService(
+          firebaseService: fb,
+          localStorageService: storage,
+          onlineChanges: online.stream,
+        );
+        await sync.ready;
+        await settle();
+      }
+
+      SharedPreferences.setMockInitialValues({
+        'bucket_list_items': jsonEncode([
+          dream('s', userId: anonUid, shareable: true).toJson(),
+          dream('p', userId: anonUid).toJson(),
+        ]),
+      });
+      fb = FakeFirebase(anonUser)..removeSharedFailures = 1;
+      online = StreamController<bool>.broadcast();
+      await launch();
+      expect(fb.removedShared, [
+        ['s'],
+      ]);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('anon_share_cleanup_$anonUid'), ['s']);
+      // Local data is never touched.
+      expect((await stored('s'))!.item, 'dream s');
+      expect((await stored('p'))!.item, 'dream p');
+
+      sync.dispose();
+      await launch(); // next launch: already migrated, cleanup retried
+      expect(fb.removedShared, hasLength(2));
+      expect(prefs.getStringList('anon_share_cleanup_$anonUid'), isNull);
+
+      sync.dispose();
+      await launch();
+      expect(fb.removedShared, hasLength(2));
+    },
+  );
+
+  test('migrated Device-only items are no longer shared', () async {
+    await start(
+      _User('anon', isAnonymous: true),
+      local: [dream('s', userId: 'anon', shareable: true)],
+      v1: true,
+    );
+    final s = (await stored('s'))!;
+    expect(s.localOnly, isTrue);
+    expect(s.shareable, isFalse);
+  });
+
+  test('backing up a Device-only item never turns sharing on', () async {
+    await start(_User(acc));
+    await storage.addBucketListItem(
+      dream(
+        'x',
+        userId: 'local',
+        shareable: true,
+        hasRemoteCopy: false,
+      ).copyWith(localOnly: true),
+    );
+    final saved = await sync.setDeviceOnly((await stored('x'))!, false);
+    expect(saved.localOnly, isFalse);
+    expect(saved.shareable, isFalse);
+  });
 }

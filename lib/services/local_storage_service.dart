@@ -273,12 +273,11 @@ class LocalStorageService implements LocalStorageServiceInterface {
     await _writeAll([
       for (final item in await _readRaw())
         if (noAccount || item.userId != currentUid || item.localOnly)
-          item.copyWith(localOnly: true, userId: 'local')
+          // Unshared: a later Back up must not publish it silently.
+          item.copyWith(localOnly: true, userId: 'local', shareable: false)
         else
-          item.copyWith(
-            localOnly: false,
-            hasRemoteCopy: item.isSyncedWithFirebase,
-          ),
+          // 1.0.1+13 may have uploaded it even if its last sync failed.
+          item.copyWith(localOnly: false, hasRemoteCopy: true),
     ]);
     await _prefs.setInt(_schemaVersionKey, _currentSchemaVersion);
     return true;

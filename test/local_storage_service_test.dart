@@ -201,11 +201,29 @@ void main() {
         expect(byId['a']!.userId, 'u1');
         expect(byId['a']!.hasRemoteCopy, isTrue);
         expect(byId['b']!.localOnly, isFalse);
-        expect(byId['b']!.hasRemoteCopy, isFalse);
+        // A failed last sync of 1.0.1+13 may still have left a cloud copy.
+        expect(byId['b']!.hasRemoteCopy, isTrue);
         expect(byId['c']!.localOnly, isTrue);
         expect(byId['c']!.userId, 'local');
       },
     );
+
+    test('migration unshares items it makes Device-only', () async {
+      await storageService.saveBucketListItems([
+        BucketListItem(userId: 'u1', id: 'a', item: 'A', shareable: true),
+        BucketListItem(userId: 'other', id: 'f', item: 'F', shareable: true),
+      ]);
+      await storageService.migrateIfNeeded(
+        currentUid: 'u1',
+        currentIsAnonymous: false,
+      );
+      final byId = {
+        for (final i in await storageService.getBucketListItems()) i.id: i,
+      };
+      expect(byId['a']!.shareable, isTrue);
+      expect(byId['f']!.localOnly, isTrue);
+      expect(byId['f']!.shareable, isFalse);
+    });
 
     test('migration runs once', () async {
       await seed();
