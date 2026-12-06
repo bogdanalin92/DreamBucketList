@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -10,9 +12,10 @@ class QRScannerScreen extends StatefulWidget {
   State<QRScannerScreen> createState() => _QRScannerScreenState();
 }
 
-class _QRScannerScreenState extends State<QRScannerScreen> {
-  // One controller for the screen's lifetime. MobileScanner (useAppLifecycleState
-  // defaults to true) already stops/starts it on inactive/resumed.
+class _QRScannerScreenState extends State<QRScannerScreen>
+    with WidgetsBindingObserver {
+  // One controller for the screen's lifetime. MobileScanner only observes the
+  // app lifecycle for controllers it creates itself, so this screen does it.
   final MobileScannerController controller = MobileScannerController();
   bool _hasScanned = false;
   DateTime? _lastRejectedAt;
@@ -20,7 +23,38 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   bool _isFrontCamera = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!controller.value.hasCameraPermission) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        final v = controller.value;
+        if (!v.isRunning && !v.isStarting) unawaited(_start());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+        unawaited(controller.stop());
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  Future<void> _start() async {
+    try {
+      await controller.start();
+    } catch (_) {
+      // Already starting or camera unavailable; the preview shows its own error.
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
     super.dispose();
   }

@@ -161,6 +161,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         File(image.path),
       );
 
+      if (!mounted) return;
       setState(() => _isLoading = false);
 
       if (scannedUid == null || scannedUid.isEmpty) {
@@ -184,9 +185,9 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     } catch (e) {
       setState(() => _isLoading = false);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error scanning QR code: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't read that QR code.")),
+      );
     }
   }
 
