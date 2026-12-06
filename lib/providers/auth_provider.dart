@@ -23,6 +23,7 @@ class AuthProvider extends ChangeNotifier {
   final LocalStorageServiceInterface? _localStorage;
   final SyncService? _syncService;
   final Future<void> Function() _deleteDeviceImages;
+  final Future<String> Function(String marker) _saveCloudImageLocally;
   User? _user;
   UserModel? _userModel;
   bool _isLoading = false;
@@ -36,7 +37,10 @@ class AuthProvider extends ChangeNotifier {
     LocalStorageServiceInterface? localStorage,
     SyncService? syncService,
     Future<void> Function()? deleteDeviceImages,
+    Future<String> Function(String marker)? saveCloudImageLocally,
   }) : _deleteDeviceImages = deleteDeviceImages ?? _deleteAllDeviceImages,
+       _saveCloudImageLocally =
+           saveCloudImageLocally ?? CloudImageService().saveLocally,
        _authService = authService,
        _syncService = syncService,
        _firestoreService = firestoreService,
@@ -366,12 +370,21 @@ class AuthProvider extends ChangeNotifier {
     // Cloud photos become local files first; harmless if a later step fails.
     // Pointless when everything on the device is about to be deleted.
     try {
-      final items = await storage.getBucketListItems();
-      if (!deleteLocal &&
-          items.any((i) => CloudImageService.isCloudImage(i.image))) {
-        await storage.saveBucketListItems(
-          await localizeCloudImages(items, CloudImageService().saveLocally),
-        );
+      if (!deleteLocal) {
+        final cloud = [
+          for (final i in await storage.getBucketListItems())
+            if (CloudImageService.isCloudImage(i.image)) i,
+        ];
+        final local = await localizeCloudImages(cloud, _saveCloudImageLocally);
+        // Per item and image only: a full overwrite would drop tombstones.
+        for (var i = 0; i < cloud.length; i++) {
+          final marker = cloud[i].image;
+          if (local[i].image == marker) continue; // photo already gone
+          await storage.modifyItem(
+            cloud[i].id,
+            (c) => c.image == marker ? c.copyWith(image: local[i].image) : c,
+          );
+        }
       }
     } catch (e) {
       debugPrint('Error saving cloud photos locally: ${e.runtimeType}');

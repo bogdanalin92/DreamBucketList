@@ -164,6 +164,7 @@ void main() {
     bool failSync = false,
     List<BucketListItem> items = const [],
     Future<void> Function()? deleteImages,
+    Future<String> Function(String marker)? saveCloudImage,
   }) async {
     SharedPreferences.setMockInitialValues({});
     storage = await LocalStorageService.create();
@@ -178,6 +179,7 @@ void main() {
       localStorage: storage,
       syncService: _Sync(storage, hang: hang, fail: failSync),
       deleteDeviceImages: deleteImages ?? () async {},
+      saveCloudImageLocally: saveCloudImage ?? (m) async => '/local/$m.jpg',
     );
   }
 
@@ -321,6 +323,28 @@ void main() {
       );
       expect(await storage.getAllItemsIncludingDeleted(), hasLength(3));
       expect(imagesDeleted, 0);
+    });
+
+    test('tombstone survives a failed deletion', () async {
+      final p = await make(
+        items: [
+          ...items,
+          dream('pic').copyWith(image: 'firestore-image:pic/v1'),
+        ],
+        saveCloudImage: (_) async => '/data/pic.jpg',
+      );
+      auth.failDelete = true;
+      await expectLater(
+        p.deleteAccount(password: 'pw'),
+        throwsA(isA<AccountDeletionException>()),
+      );
+      final all = {
+        for (final i in await storage.getAllItemsIncludingDeleted()) i.id: i,
+      };
+      expect(all.keys.toSet(), {'a', 'gone', 'dev', 'pic'});
+      expect(all['gone']!.isDeleted, isTrue);
+      expect(all['pic']!.image, '/data/pic.jpg');
+      expect(all['pic']!.localOnly, isFalse);
     });
 
     test('a photo deletion error does not fail the deletion', () async {
