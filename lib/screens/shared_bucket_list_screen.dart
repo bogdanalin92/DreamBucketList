@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/bucket_list_item.dart';
 import '../services/firebase_services_factory.dart';
+import '../utils/share_code.dart';
 
 enum ViewMode { myShared, userShared }
 
@@ -31,6 +32,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
   late final FirebaseServiceInterface _firebaseService;
   Stream<List<BucketListItem>>? _itemsStream;
   StreamSubscription<List<BucketListItem>>? _streamSubscription;
+  final QRScannerUtil _qrScannerUtil = QRScannerUtil();
   final TextEditingController _uidController = TextEditingController();
   String? _currentUserUid;
   bool _isLoading = false;
@@ -60,7 +62,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     _streamSubscription?.cancel();
     _uidController.dispose();
     _tabController.dispose();
-    QRScannerUtil.dispose();
+    _qrScannerUtil.close();
     super.dispose();
   }
 
@@ -92,6 +94,13 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     uid = uid.trim();
     if (uid.isEmpty) {
       _loadOwnSharedItems();
+      return;
+    }
+
+    if (!isValidShareCode(uid)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(invalidShareCodeMessage)));
       return;
     }
 
@@ -128,7 +137,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
     );
 
     if (scannedUid != null && scannedUid.isNotEmpty) {
-      _uidController.text = scannedUid;
+      _uidController.text = scannedUid.trim();
       _loadUserItems(scannedUid);
     }
   }
@@ -148,7 +157,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         return;
       }
 
-      final String? scannedUid = await QRScannerUtil.scanQRFromImage(
+      final String? scannedUid = await _qrScannerUtil.scanQRFromImage(
         File(image.path),
       );
 
@@ -162,7 +171,15 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         return;
       }
 
-      _uidController.text = scannedUid;
+      if (!isValidShareCode(scannedUid)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(invalidShareCodeMessage)));
+        return;
+      }
+
+      _uidController.text = scannedUid.trim();
       _loadUserItems(scannedUid);
     } catch (e) {
       setState(() => _isLoading = false);

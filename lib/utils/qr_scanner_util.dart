@@ -3,12 +3,12 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 
 class QRScannerUtil {
-  static final BarcodeScanner _barcodeScanner = BarcodeScanner(
+  final BarcodeScanner _barcodeScanner = BarcodeScanner(
     formats: [BarcodeFormat.qrCode],
   );
 
   /// Scans an image file for QR codes
-  static Future<String?> scanQRFromImage(File imageFile) async {
+  Future<String?> scanQRFromImage(File imageFile) async {
     try {
       final inputImage = InputImage.fromFile(imageFile);
       final List<Barcode> barcodes = await _barcodeScanner.processImage(
@@ -30,7 +30,7 @@ class QRScannerUtil {
   }
 
   /// Clean up resources
-  static void dispose() {
-    _barcodeScanner.close();
+  Future<void> close() {
+    return _barcodeScanner.close();
   }
 }
