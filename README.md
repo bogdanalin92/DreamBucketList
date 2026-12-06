@@ -48,9 +48,10 @@ DreamBucket is a beautifully designed mobile application that helps you track an
 
 ## ⚙️ Local Setup
 
-Secrets are not committed. Create these files locally (both are gitignored):
+Android only (iOS is not configured; web and desktop are unsupported). Secrets are not committed. Create these files locally (all gitignored):
 
 - `.env` in the project root: the Firebase values read by `lib/firebase_options.dart`.
+- `android/app/google-services.json`: download it from the Firebase console.
 - Photos of shareable items are stored in the Firestore `item_images` collection (free Spark plan, no extra keys); deploy `firestore.rules` so that collection is protected.
 - `android/key.properties` for release signing:
 

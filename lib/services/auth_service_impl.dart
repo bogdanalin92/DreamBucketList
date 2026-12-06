@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/email.dart';
 import 'account_deletion.dart';
 import 'interfaces/auth_service_interface.dart';
 
@@ -127,8 +128,7 @@ class AuthServiceImpl implements AuthServiceInterface {
   /// Throws an exception if validation fails
   void _validateEmail(String email) {
     // Check format using regex
-    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(email)) {
+    if (!isPlausibleEmail(email)) {
       throw Exception('Invalid email format');
     }
 

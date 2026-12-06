@@ -34,7 +34,7 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
   @override
   Future<void> initialize() async {
     try {
-      debugPrint('🔥 Starting Firebase App Check initialization...');
+      debugPrint('Starting Firebase App Check initialization...');
       debugPrint(
         'Platform: ${Platform.isAndroid
             ? "Android"
@@ -51,7 +51,7 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
           androidProvider: AndroidProvider.debug,
           appleProvider: AppleProvider.debug,
         );
-        debugPrint('✅ Debug provider activated successfully');
+        debugPrint('Debug provider activated successfully');
       } else {
         // Production configuration
         if (Platform.isAndroid) {
@@ -63,12 +63,12 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
           await _appCheck.activate(
             androidProvider: AndroidProvider.playIntegrity,
           );
-          debugPrint('✅ Play Integrity provider activated successfully');
+          debugPrint('Play Integrity provider activated successfully');
         } else if (Platform.isIOS) {
           // Use Device Check for iOS
           debugPrint('Activating Device Check provider for iOS');
           await _appCheck.activate(appleProvider: AppleProvider.deviceCheck);
-          debugPrint('✅ Device Check provider activated successfully');
+          debugPrint('Device Check provider activated successfully');
         }
       }
 
@@ -76,35 +76,9 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
       debugPrint('Enabling token auto refresh...');
       await setTokenAutoRefreshEnabled(true);
 
-      // Test token generation immediately with multiple attempts
-      debugPrint('Testing token generation...');
-      for (int i = 0; i < 3; i++) {
-        try {
-          final token = await getToken(forceRefresh: true);
-          if (token.isNotEmpty) {
-            debugPrint(
-              '✅ App Check token generated successfully (attempt ${i + 1})',
-            );
-            break;
-          } else {
-            debugPrint('⚠️ App Check token is empty (attempt ${i + 1})');
-            if (i < 2) {
-              await Future.delayed(Duration(seconds: 1));
-            }
-          }
-        } catch (tokenError) {
-          debugPrint(
-            '❌ Token generation error (attempt ${i + 1}): ${tokenError.runtimeType}',
-          );
-          if (i < 2) {
-            await Future.delayed(Duration(seconds: 1));
-          }
-        }
-      }
-
-      debugPrint('🎉 Firebase App Check initialization completed');
+      debugPrint('Firebase App Check initialization completed');
     } catch (e) {
-      debugPrint('❌ Error initializing Firebase App Check: ${e.runtimeType}');
+      debugPrint('Error initializing Firebase App Check: ${e.runtimeType}');
       await _handleAppCheckFallback();
     }
   }
@@ -120,14 +94,6 @@ class AppCheckServiceImpl implements AppCheckServiceInterface {
           androidProvider: AndroidProvider.debug,
           appleProvider: AppleProvider.debug,
         );
-
-        // Test the fallback token
-        final token = await getToken(forceRefresh: true);
-        if (token.isNotEmpty) {
-          debugPrint('App Check fallback successful with debug token');
-        } else {
-          debugPrint('App Check fallback completed but no token generated');
-        }
       } else {
         debugPrint('Production mode: App Check will use placeholder tokens');
         // In production, Firebase will automatically handle failed App Check

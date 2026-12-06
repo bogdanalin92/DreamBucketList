@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../utils/email.dart';
 import '../viewmodels/auth_view_model.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
@@ -148,10 +149,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               if (value == null || value.isEmpty) {
                 return 'Please enter your email';
               }
-              final emailRegExp = RegExp(
-                r'^[a-zA-Z0-9.]+@[a-zA-Z0-9]+\.[a-zA-Z]+',
-              );
-              if (!emailRegExp.hasMatch(value)) {
+              if (!isPlausibleEmail(value)) {
                 return 'Please enter a valid email';
               }
               return null;
