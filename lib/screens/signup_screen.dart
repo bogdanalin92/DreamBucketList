@@ -40,7 +40,7 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       await authProvider.signUpWithEmailPassword(
-        _emailController.text,
+        _emailController.text.trim(),
         _passwordController.text,
       );
 

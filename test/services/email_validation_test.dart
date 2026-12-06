@@ -6,6 +6,8 @@ void main() {
   test('accepts plausible emails', () {
     expect(isPlausibleEmail('a+b@x.de'), isTrue);
     expect(isPlausibleEmail('me@sub.example.co.uk'), isTrue);
+    // Gboard adds a trailing space after autocomplete.
+    expect(isPlausibleEmail('me@x.de '), isTrue);
   });
 
   test('rejects malformed emails', () {
