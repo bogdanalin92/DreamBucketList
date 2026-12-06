@@ -69,6 +69,17 @@ DreamBucket takes your privacy seriously. Users have complete control over which
 
 - **Permissions:** camera only (QR scanning and photo capture). Gallery photos use the Android photo picker, so no storage or media permission is requested.
 - **Account deletion:** Profile → Delete account (email accounts).
+- **Photo backup consent is per device:** allowing photo backup on one phone does not upload photos from your other phones.
+
+## Firestore rules and older app versions
+
+Deploy `firestore.rules` only together with the release that contains them, never ahead of it. The rules protect backups from older app versions (1.0.1+13 and earlier) on the same account:
+
+- Old phones can no longer hard-delete private backed-up dreams or their photos, and can no longer bring back a dream deleted on another phone.
+- Old phones can upload photos of up to about 900 KB; the rules reject images over 700 KB, so those uploads fail on old phones.
+- Dreams shared by an anonymous user of an old version are removed from the cloud after the update (they stay on the phone, as Device-only).
+
+Ask users to update the app on all of their phones.
 
 ## Public pages (Firebase Hosting)
 
