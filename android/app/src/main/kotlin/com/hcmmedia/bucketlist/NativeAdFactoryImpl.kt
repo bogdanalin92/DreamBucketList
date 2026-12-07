@@ -24,12 +24,8 @@ class NativeAdFactoryImpl(
         customOptions: MutableMap<String, Any>?
     ): NativeAdView {
         val layoutId = when (factoryId) {
-            "listTile" -> context.resources.getIdentifier(
-                "list_tile_native_ad", "layout", context.packageName
-            )
-            "mediumRectangle" -> context.resources.getIdentifier(
-                "medium_rectangle_native_ad", "layout", context.packageName
-            )
+            "listTile" -> R.layout.list_tile_native_ad
+            "mediumRectangle" -> R.layout.medium_rectangle_native_ad
             else -> throw IllegalArgumentException("Unknown factory id: $factoryId")
         }
 
@@ -37,26 +33,14 @@ class NativeAdFactoryImpl(
             .inflate(layoutId, null) as NativeAdView
 
         // Set the media view
-        nativeAdView.mediaView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_media", "id", context.packageName)
-        )
+        nativeAdView.mediaView = nativeAdView.findViewById(R.id.ad_media)
 
         // Set other ad assets
-        nativeAdView.headlineView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_headline", "id", context.packageName)
-        )
-        nativeAdView.bodyView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_body", "id", context.packageName)
-        )
-        nativeAdView.callToActionView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_call_to_action", "id", context.packageName)
-        )
-        nativeAdView.iconView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_icon", "id", context.packageName)
-        )
-        nativeAdView.advertiserView = nativeAdView.findViewById(
-            context.resources.getIdentifier("ad_advertiser", "id", context.packageName)
-        )
+        nativeAdView.headlineView = nativeAdView.findViewById(R.id.ad_headline)
+        nativeAdView.bodyView = nativeAdView.findViewById(R.id.ad_body)
+        nativeAdView.callToActionView = nativeAdView.findViewById(R.id.ad_call_to_action)
+        nativeAdView.iconView = nativeAdView.findViewById(R.id.ad_icon)
+        nativeAdView.advertiserView = nativeAdView.findViewById(R.id.ad_advertiser)
         
         // Transfer the data from the native ad to the views
         (nativeAdView.headlineView as TextView).text = nativeAd.headline
@@ -119,9 +103,7 @@ class NativeAdFactoryImpl(
             backgroundTintList = ColorStateList.valueOf(accent)
             setTextColor(onAccent)
         }
-        root.findViewById<TextView>(
-            context.resources.getIdentifier("ad_attribution", "id", context.packageName)
-        )?.apply {
+        root.findViewById<TextView>(R.id.ad_attribution)?.apply {
             setBackgroundColor(accent)
             setTextColor(onAccent)
         }
