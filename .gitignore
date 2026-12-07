@@ -121,3 +121,6 @@ AVATAR_IMPLEMENTATION.md
 firebase.json
 firebase.json
 firestore.rules
+
+# Local MCP plugin configs (contain auth tokens)
+.agents/plugins/penpot/

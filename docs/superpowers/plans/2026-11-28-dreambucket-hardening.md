@@ -603,3 +603,17 @@ Production already runs rules for an `item_images` collection written by a `Clou
 2. Deploy rules + index (`npx firebase-tools deploy --only firestore`) on the same day the Phase B build reaches users. Blocking `list` on shared items breaks the shared-list screen in old app versions, so roll out the new rules only after most users have updated (check Play Console version stats), and let the new app write `shares/{uid}` first.
 3. AdMob GDPR message published; Play Console Data safety updated (cloud backup, photos, account deletion, ads); privacy policy page live.
 4. Internal-track test: upgrade from v1.0.0+7 with existing anonymous and account data (Review Focus 1), offline edit on two devices (2), sign-out offline (3).
+
+---
+
+## Phase G — Horizon UI Redesign (branch `feat/horizon-redesign`, after Phase B–F ships)
+
+Detailed plan in [`2026-12-06-horizon-ui-redesign.md`](2026-12-06-horizon-ui-redesign.md) (based on the 10-screen Penpot `Screens` design). Preserve all Phase A–F hardening invariants and ship the Phase B–F release first.
+
+- [ ] **Task G1:** Add optional `completedAt` (`Timestamp?`) and `currency` (`String?`) fields to `BucketListItem`, `FirebaseServiceImpl`, `firestore.rules` (`validItem`), and `lib/constants/currencies.dart` (rules deploy gate before/with Phase G release).
+- [ ] **Task G2:** Bundle offline `Bricolage Grotesque` fonts, implement Horizon `AppTheme` + `DreamPalette`, and consolidate `ThemeProvider` to default to `ThemeMode.system`.
+- [ ] **Task G3:** Build `DreamHorizon` (`CustomPainter`), `DreamStatusIndicator`, `CurrencyPickerSheet` (rollable wheel picker), and `ProfileAvatarButton` seam; update `LocalOnlyBadge`.
+- [ ] **Task G4:** Refactor `Mainscreen` to single-root Home (`01`–`03`) with FAB `+`, direct Share button, expandable search, `10 Backup choice` bottom sheet, and Horizon-styled native ads; remove `salomon_bottom_bar`.
+- [ ] **Task G5:** Restyle `04 Dream detail` and unified `05 Add dream` (rollable currency unit picker, `completedAt` toggle, `MediumRectangleAdWidget` kept below actions).
+- [ ] **Task G6:** Restyle `06 My share code` and `07 Friend’s dreams` (read-only Horizon viewer, zero ads), preserving QR gallery import and manual entry.
+- [ ] **Task G7:** Persist local `last_backup_at_<uid>` in `SyncService`; restyle `08 Profile and backup`, `09 Sign in`, `SignupScreen`, `ResetPasswordScreen`, and `PrivacySecurityScreen` (hosting `PhotoBackupTile`).
