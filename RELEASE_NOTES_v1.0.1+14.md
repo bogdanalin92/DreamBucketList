@@ -1,0 +1,8 @@
+- Keep a dream on this device only; it is never uploaded
+- Choose which dreams to back up; your dreams stay on the phone even when offline
+- Photo backup is now optional and asks first
+- Deleting your account can also remove dreams from this phone
+- Share codes are checked before opening, and the scanner restarts reliably
+- Ads are clearly labelled and match the app theme
+- Sign-in accepts an email with a trailing space
+- Privacy and reliability fixes
