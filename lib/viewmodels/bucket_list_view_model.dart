@@ -153,16 +153,11 @@ class BucketListViewModel extends BaseViewModel {
     // If the lists are identical (by reference equality), do nothing
     if (identical(_items, newItems)) return;
 
-    // For large lists, use compute to compare them
-    bool areEqual = newItems.length == _items.length;
-    if (areEqual && newItems.length > 100) {
-      areEqual = await compute(_areListsEqual, {
-        'list1': _items.map((e) => e.toJson()).toList(),
-        'list2': newItems.map((e) => e.toJson()).toList(),
-      });
-    } else if (areEqual) {
-      areEqual = _areListsEqualSync(_items, newItems);
-    }
+    final areEqual =
+        newItems.length == _items.length &&
+        Iterable<int>.generate(
+          newItems.length,
+        ).every((i) => _items[i].hasSameContent(newItems[i]));
 
     // Only update and notify if there are actual changes
     if (!areEqual) {
@@ -181,79 +176,6 @@ class BucketListViewModel extends BaseViewModel {
 
       notifyListeners();
     }
-  }
-
-  /// Check if two lists of items are equal by comparing their contents
-  bool _areListsEqualSync(
-    List<BucketListItem> list1,
-    List<BucketListItem> list2,
-  ) {
-    if (list1.length != list2.length) return false;
-
-    for (int i = 0; i < list1.length; i++) {
-      if (list1[i].id != list2[i].id ||
-          list1[i].item != list2[i].item ||
-          list1[i].price != list2[i].price ||
-          list1[i].complete != list2[i].complete ||
-          list1[i].details != list2[i].details ||
-          list1[i].shareable != list2[i].shareable ||
-          list1[i].localOnly != list2[i].localOnly ||
-          list1[i].isSyncedWithFirebase != list2[i].isSyncedWithFirebase ||
-          list1[i].image != list2[i].image ||
-          list1[i].completedAt != list2[i].completedAt ||
-          list1[i].currency != list2[i].currency) {
-        return false;
-      }
-
-      // Check tags equality
-      if (list1[i].tags.length != list2[i].tags.length) return false;
-
-      for (int j = 0; j < list1[i].tags.length; j++) {
-        if (list1[i].tags[j] != list2[i].tags[j]) return false;
-      }
-    }
-    return true;
-  }
-
-  /// Static method for compute to compare lists in isolate
-  static bool _areListsEqual(Map<String, List<dynamic>> params) {
-    final list1 = params['list1']!;
-    final list2 = params['list2']!;
-
-    if (list1.length != list2.length) return false;
-
-    for (int i = 0; i < list1.length; i++) {
-      if (list1[i]['id'] != list2[i]['id'] ||
-          list1[i]['item'] != list2[i]['item'] ||
-          list1[i]['price'] != list2[i]['price'] ||
-          list1[i]['complete'] != list2[i]['complete'] ||
-          list1[i]['details'] != list2[i]['details'] ||
-          list1[i]['shareable'] != list2[i]['shareable'] ||
-          list1[i]['localOnly'] != list2[i]['localOnly'] ||
-          list1[i]['isSyncedWithFirebase'] !=
-              list2[i]['isSyncedWithFirebase'] ||
-          list1[i]['image'] != list2[i]['image'] ||
-          list1[i]['completedAt'] != list2[i]['completedAt'] ||
-          list1[i]['currency'] != list2[i]['currency']) {
-        return false;
-      }
-
-      // Compare tags (if they exist)
-      final List<dynamic>? tags1 = list1[i]['tags'];
-      final List<dynamic>? tags2 = list2[i]['tags'];
-
-      final bool tagsEqual =
-          (tags1 == null && tags2 == null) ||
-          (tags1 != null &&
-              tags2 != null &&
-              tags1.length == tags2.length &&
-              tags1.every((tag) => tags2.contains(tag)));
-
-      if (!tagsEqual) {
-        return false;
-      }
-    }
-    return true;
   }
 
   /// Fetch bucket list items - manual refresh

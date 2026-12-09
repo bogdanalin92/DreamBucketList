@@ -29,6 +29,10 @@ const List<CurrencyOption> supportedCurrencies = [
   CurrencyOption('BGN', null, 'Bulgarian lev'),
 ];
 
+/// The shape Firestore rules accept for a currency: three capital letters.
+bool isCurrencyCode(String? code) =>
+    code != null && RegExp(r'^[A-Z]{3}$').hasMatch(code);
+
 CurrencyOption? currencyByCode(String? code) {
   for (final c in supportedCurrencies) {
     if (c.code == code) return c;
@@ -39,16 +43,18 @@ CurrencyOption? currencyByCode(String? code) {
 /// "€1,200", "€12.50" or "1,200 RON". An unknown code is shown after the
 /// amount as it is, so data from a newer app version still reads sensibly.
 String formatBudget(double price, String currencyCode) {
-  final whole = price == price.roundToDouble();
-  final fixed = price.toStringAsFixed(whole ? 0 : 2);
-  final parts = fixed.split('.');
-  final grouped = parts[0].replaceAllMapped(
+  // Round to cents first, so 12.999 is "13", not "13.00".
+  final cents = (price * 100).round();
+  final sign = cents < 0 ? '-' : '';
+  final whole = (cents.abs() ~/ 100).toString().replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
     (_) => ',',
   );
-  final amount = parts.length == 2 ? '$grouped.${parts[1]}' : grouped;
+  final fraction = cents.abs() % 100;
+  final amount =
+      fraction == 0 ? whole : '$whole.${fraction.toString().padLeft(2, '0')}';
   final symbol = currencyByCode(currencyCode)?.symbol;
-  return symbol != null ? '$symbol$amount' : '$amount $currencyCode';
+  return symbol != null ? '$sign$symbol$amount' : '$sign$amount $currencyCode';
 }
 
 const _months = [

@@ -153,6 +153,19 @@ void main() {
     },
   );
 
+  test(
+    'a malformed currency is left out, so the write still passes rules',
+    () async {
+      await service.upsertBucketListItem(
+        dream(null).copyWith(currency: 'euro'),
+      );
+      final data =
+          (await firestore.collection('bucket_list_items').doc('a').get())
+              .data()!;
+      expect(data.containsKey('currency'), isFalse);
+    },
+  );
+
   group('photo backup', () {
     test('upload stores blob with owner', () async {
       await prefs.setPhotoBackupConsent(true);

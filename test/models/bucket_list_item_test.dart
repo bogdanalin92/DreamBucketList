@@ -111,4 +111,45 @@ void main() {
       expect(undone.completedAt, isNull);
     });
   });
+
+  group('hasSameContent', () {
+    test('equal copies match', () {
+      expect(base().hasSameContent(base()), isTrue);
+    });
+
+    test('the same instant in UTC and local time matches', () {
+      final t = DateTime.utc(2026, 5, 3, 10);
+      expect(
+        base()
+            .copyWith(completedAt: t)
+            .hasSameContent(base().copyWith(completedAt: t.toLocal())),
+        isTrue,
+      );
+    });
+
+    test('tag order, duplicates and each tracked field are compared', () {
+      final tagged = base().copyWith(tags: ['a', 'b']);
+      expect(tagged.hasSameContent(base().copyWith(tags: ['b', 'a'])), isFalse);
+      expect(
+        base()
+            .copyWith(tags: ['a', 'a', 'b'])
+            .hasSameContent(base().copyWith(tags: ['a', 'b', 'b'])),
+        isFalse,
+      );
+      for (final changed in [
+        base().copyWith(item: 'Other'),
+        base().copyWith(price: 6),
+        base().copyWith(complete: true),
+        base().copyWith(details: 'x'),
+        base().copyWith(shareable: true),
+        base().copyWith(localOnly: true),
+        base().copyWith(isSyncedWithFirebase: true),
+        base().copyWith(image: 'b.png'),
+        base().copyWith(currency: 'RON'),
+        base().copyWith(completedAt: DateTime.utc(2026)),
+      ]) {
+        expect(base().hasSameContent(changed), isFalse);
+      }
+    });
+  });
 }

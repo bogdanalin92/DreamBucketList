@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class BucketListItem {
   final String userId;
   final String id;
@@ -142,6 +144,25 @@ class BucketListItem {
       removeFromBackup: json['removeFromBackup'] as bool? ?? false,
     );
   }
+
+  /// True when nothing the user sees or sync tracks differs from [other].
+  bool hasSameContent(BucketListItem other) =>
+      id == other.id &&
+      item == other.item &&
+      price == other.price &&
+      complete == other.complete &&
+      details == other.details &&
+      shareable == other.shareable &&
+      localOnly == other.localOnly &&
+      isSyncedWithFirebase == other.isSyncedWithFirebase &&
+      image == other.image &&
+      currency == other.currency &&
+      // Same instant, whether stored as UTC or local time.
+      (completedAt == null
+          ? other.completedAt == null
+          : other.completedAt != null &&
+              completedAt!.isAtSameMomentAs(other.completedAt!)) &&
+      listEquals(tags, other.tags);
 
   /// Sets [complete] and stamps or clears [completedAt] when it changes.
   /// Use this for user actions only; sync copies both fields as they are.

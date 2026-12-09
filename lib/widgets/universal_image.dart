@@ -29,10 +29,6 @@ class UniversalImage extends StatelessWidget {
   /// The scale to display the image at.
   final double scale;
 
-  /// Memory cache size for network images
-  static const int memoryCacheWidth = 400; // Limit cached image width
-  static const int memoryCacheHeight = 400; // Limit cached image height
-
   const UniversalImage({
     Key? key,
     required this.imagePath,
@@ -46,24 +42,57 @@ class UniversalImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Decode at the displayed width only: setting both cache dimensions
+    // squashes non-square images, and a fixed small size blurs wide ones.
+    final media = MediaQuery.of(context);
+    final shown =
+        (width != null && width!.isFinite) ? width! : media.size.width;
+    final cacheWidth = (shown * media.devicePixelRatio).round();
     // Use RepaintBoundary to isolate this widget's rendering from its parent
-    return RepaintBoundary(child: _buildImage());
+    return RepaintBoundary(child: _buildImage(cacheWidth));
   }
 
-  Widget _buildImage() {
+  Widget _buildImage(int cacheWidth) {
     if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
-      return _buildNetworkImage();
+      return _buildNetworkImage(cacheWidth);
     } else if (CloudImageService.isCloudImage(imagePath)) {
-      return _buildCloudImage();
+      return _buildCloudImage(cacheWidth);
     } else if (imagePath.startsWith('assets/')) {
-      return _buildAssetImage();
+      return Image.asset(
+        imagePath,
+        fit: fit,
+        width: width,
+        height: height,
+        scale: scale,
+        cacheWidth: cacheWidth,
+        errorBuilder: _onError,
+        frameBuilder: _fadeIn,
+      );
     } else {
-      return _buildFileImage(imagePath);
+      return _buildFileImage(imagePath, cacheWidth);
     }
   }
 
+  Widget _onError(BuildContext context, Object error, StackTrace? stack) =>
+      errorWidget ?? const Icon(Icons.error);
+
+  static Widget _fadeIn(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool wasSynchronouslyLoaded,
+  ) {
+    if (wasSynchronouslyLoaded) return child;
+    return AnimatedOpacity(
+      opacity: frame != null ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      child: child,
+    );
+  }
+
   /// Shared images stored in Firestore, cached on the device after first load.
-  Widget _buildCloudImage() {
+  Widget _buildCloudImage(int cacheWidth) {
     return FutureBuilder<File>(
       future: CloudImageService().resolve(imagePath),
       builder: (context, snapshot) {
@@ -73,19 +102,18 @@ class UniversalImage extends StatelessWidget {
         if (!snapshot.hasData) {
           return placeholder ?? const SizedBox.shrink();
         }
-        return _buildFileImage(snapshot.data!.path);
+        return _buildFileImage(snapshot.data!.path, cacheWidth);
       },
     );
   }
 
-  Widget _buildNetworkImage() {
+  Widget _buildNetworkImage(int cacheWidth) {
     return CachedNetworkImage(
       imageUrl: imagePath,
       fit: fit,
       width: width,
       height: height,
-      memCacheWidth: memoryCacheWidth,
-      memCacheHeight: memoryCacheHeight,
+      memCacheWidth: cacheWidth,
       fadeOutDuration: const Duration(milliseconds: 300),
       fadeInDuration: const Duration(milliseconds: 300),
       placeholder:
@@ -98,7 +126,7 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildFileImage(String path) {
+  Widget _buildFileImage(String path, int cacheWidth) {
     return FutureBuilder<bool>(
       // Check if file exists first to avoid exceptions
       future: File(path).exists(),
@@ -106,69 +134,18 @@ class UniversalImage extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return placeholder ?? const SizedBox.shrink();
         }
-
-        if (snapshot.hasData && snapshot.data == true) {
-          // Calculate safe cache dimensions that are not Infinity or NaN
-          int? safeCacheWidth =
-              (width != null && width!.isFinite)
-                  ? width!.toInt()
-                  : memoryCacheWidth;
-          int? safeCacheHeight =
-              (height != null && height!.isFinite)
-                  ? height!.toInt()
-                  : memoryCacheHeight;
-
-          return Image.file(
-            File(path),
-            fit: fit,
-            width: width,
-            height: height,
-            scale: scale,
-            cacheWidth: safeCacheWidth,
-            cacheHeight: safeCacheHeight,
-            errorBuilder: (context, error, stackTrace) {
-              return errorWidget ?? const Icon(Icons.error);
-            },
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded) {
-                return child;
-              }
-              return AnimatedOpacity(
-                opacity: frame != null ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOut,
-                child: child,
-              );
-            },
-          );
-        } else {
+        if (snapshot.data != true) {
           return errorWidget ?? const Icon(Icons.error);
         }
-      },
-    );
-  }
-
-  Widget _buildAssetImage() {
-    return Image.asset(
-      imagePath,
-      fit: fit,
-      width: width,
-      height: height,
-      scale: scale,
-      cacheWidth: width?.toInt() ?? memoryCacheWidth,
-      cacheHeight: height?.toInt() ?? memoryCacheHeight,
-      errorBuilder: (context, error, stackTrace) {
-        return errorWidget ?? const Icon(Icons.error);
-      },
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (wasSynchronouslyLoaded) {
-          return child;
-        }
-        return AnimatedOpacity(
-          opacity: frame != null ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-          child: child,
+        return Image.file(
+          File(path),
+          fit: fit,
+          width: width,
+          height: height,
+          scale: scale,
+          cacheWidth: cacheWidth,
+          errorBuilder: _onError,
+          frameBuilder: _fadeIn,
         );
       },
     );

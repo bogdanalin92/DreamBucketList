@@ -7,6 +7,7 @@ import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/utils/qr_scanner_util.dart';
 import 'package:bucketlist/widgets/shared_empty_state.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
+import 'package:bucketlist/constants/dream_placeholders.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -302,19 +303,18 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
                         : null,
 
                 children: [
-                  if (item.image != null)
-                    Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8.0),
-                        child: UniversalImage(
-                          imagePath: item.image!,
-                          height: 200,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8.0),
+                      child: UniversalImage(
+                        imagePath: dreamImageOf(item),
+                        height: 200,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
                       ),
                     ),
+                  ),
                   if (item.details?.isNotEmpty == true)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),

@@ -343,6 +343,7 @@ class MainscreenState extends State<Mainscreen>
 
   // Extract image widget to a separate method for better readability and optimization
   Widget _buildItemImage(BucketListItem item) {
+    final fill = Theme.of(context).colorScheme.surfaceContainerHighest;
     return ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(8)),
       // Wrap image in fixed size container to prevent layout shifts
@@ -353,16 +354,12 @@ class MainscreenState extends State<Mainscreen>
           tag: 'image_${item.id}',
           child: UniversalImage(
             imagePath: dreamImageOf(item),
+            width: 60,
+            height: 60,
             fit: BoxFit.cover,
-            placeholder: Container(
-              width: 60,
-              height: 60,
-              color: Colors.grey.shade200,
-            ),
-            errorWidget: Container(
-              width: 60,
-              height: 60,
-              color: Colors.grey.shade200,
+            placeholder: ColoredBox(color: fill),
+            errorWidget: ColoredBox(
+              color: fill,
               child: const Icon(Icons.error),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../constants/currencies.dart';
 import '../models/bucket_list_item.dart';
 import 'cloud_image_service.dart';
 import 'interfaces/firebase_service_interface.dart';
@@ -150,7 +151,12 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
               item.completedAt == null
                   ? FieldValue.delete()
                   : Timestamp.fromDate(item.completedAt!),
-          'currency': item.currency ?? FieldValue.delete(),
+          // A malformed local value must not make the rules reject every
+          // future write of this item.
+          'currency':
+              isCurrencyCode(item.currency)
+                  ? item.currency
+                  : FieldValue.delete(),
           // A delete that failed after its marker must not leave the item
           // deletable by 1.0.1+13 once it is backed up again.
           'removing': FieldValue.delete(),
