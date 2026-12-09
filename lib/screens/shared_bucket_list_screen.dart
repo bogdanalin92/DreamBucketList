@@ -458,7 +458,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
   }
 
   Widget _buildSearchTab() {
-
     return Column(
       children: [
         Padding(
