@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:bucketlist/screens/profile_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bucketlist/firebase_options.dart';
 import 'package:bucketlist/providers/auth_provider.dart';
+import 'package:bucketlist/providers/theme_provider.dart';
 import 'package:bucketlist/providers/user_provider.dart';
 import 'package:bucketlist/services/ad_factory_manager.dart';
 import 'package:bucketlist/services/ad_service.dart';
@@ -22,26 +22,6 @@ import '../viewmodels/bucket_list_view_model.dart';
 import 'mainScreen.dart';
 import 'package:flutter/services.dart';
 import 'utils/theme.dart';
-
-class ThemeProvider with ChangeNotifier {
-  static const String _themeKey = 'isDarkMode';
-  late SharedPreferences _prefs;
-  bool _isDarkMode = false;
-
-  bool get isDarkMode => _isDarkMode;
-
-  Future<void> initialize() async {
-    _prefs = await SharedPreferences.getInstance();
-    _isDarkMode = _prefs.getBool(_themeKey) ?? false;
-    notifyListeners();
-  }
-
-  void toggleTheme() {
-    _isDarkMode = !_isDarkMode;
-    _prefs.setBool(_themeKey, _isDarkMode);
-    notifyListeners();
-  }
-}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,10 +80,11 @@ void main() async {
     localStorageService: localStorageService,
   );
 
-  // Initialize theme provider with the same SharedPreferences instance
-  final themeProvider = ThemeProvider();
-  themeProvider._prefs = prefs;
-  await themeProvider.initialize();
+  // Existing users with dreams keep light unless they chose otherwise.
+  final themeProvider = await ThemeProvider.load(
+    prefs,
+    hasLocalData: (await localStorageService.getBucketListItems()).isNotEmpty,
+  );
 
   // Ads start after the first frame, once UMP consent allows them
   final adService = AdService();
@@ -172,7 +153,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: themeProvider.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: themeProvider.themeMode,
       home: const AuthWrapper(), // Use AuthWrapper to initialize user data
       routes: {'/profile': (context) => const ProfileScreen()},
     );

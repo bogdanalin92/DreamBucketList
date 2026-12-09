@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/user_provider.dart';
-import '../main.dart';
+import '../providers/theme_provider.dart';
 import 'login_screen.dart';
 import 'privacy_security_screen.dart';
 import 'avatar_customization_screen.dart';
@@ -71,8 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSignOutButton(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final isDark = themeProvider.isDarkMode;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
@@ -175,8 +174,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSignInButton(BuildContext context) {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    final isDark = themeProvider.isDarkMode;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
@@ -219,17 +217,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildDarkModeToggle() {
-    final themeProvider = Provider.of<ThemeProvider>(context);
-    return SwitchListTile(
-      title: const Text('Dark Mode'),
-      value: themeProvider.isDarkMode,
-      onChanged: (value) {
-        themeProvider.toggleTheme();
-      },
-      secondary: Icon(
-        themeProvider.isDarkMode ? Icons.dark_mode : Icons.light_mode,
-        color: Theme.of(context).colorScheme.primary,
-      ),
+    final themeProvider = context.watch<ThemeProvider>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Theme'),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<ThemeMode>(
+            segments: const [
+              ButtonSegment(
+                value: ThemeMode.system,
+                label: Text('System'),
+                icon: Icon(Icons.brightness_auto_outlined),
+              ),
+              ButtonSegment(
+                value: ThemeMode.light,
+                label: Text('Light'),
+                icon: Icon(Icons.light_mode_outlined),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                label: Text('Dark'),
+                icon: Icon(Icons.dark_mode_outlined),
+              ),
+            ],
+            selected: {themeProvider.themeMode},
+            showSelectedIcon: false,
+            onSelectionChanged:
+                (modes) => themeProvider.setThemeMode(modes.single),
+          ),
+        ),
+      ],
     );
   }
 
