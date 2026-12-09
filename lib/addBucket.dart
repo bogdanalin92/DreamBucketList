@@ -154,9 +154,10 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
           // The last currency used becomes the default for new dreams. Not
           // awaited: a failed preference write must not block the dream.
           unawaited(
-            PreferencesService.getInstance().then(
-              (prefs) => prefs.setDefaultCurrency(unit),
-            ),
+            PreferencesService.getInstance()
+                .then((prefs) => prefs.setDefaultCurrency(unit))
+                // A failed write only loses the remembered default.
+                .catchError((_) {}),
           );
         }
 

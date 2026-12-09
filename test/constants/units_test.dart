@@ -53,6 +53,24 @@ void main() {
       expect(formatAmount(5, 'RON'), '5 RON');
     });
 
+    test('a count of -1 is singular', () {
+      expect(formatAmount(-1, unitDays), '-1 day');
+    });
+
+    test(
+      'non-finite values from the cloud show nothing instead of throwing',
+      () {
+        for (final v in [
+          double.nan,
+          double.infinity,
+          double.negativeInfinity,
+        ]) {
+          expect(formatAmount(v, 'EUR'), '');
+          expect(formatAmount(v, unitItems), '');
+        }
+      },
+    );
+
     test('isValidUnit matches what the rules accept', () {
       for (final ok in ['EUR', 'RON', unitItems, unitDays]) {
         expect(isValidUnit(ok), isTrue, reason: ok);

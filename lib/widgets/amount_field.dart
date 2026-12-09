@@ -20,7 +20,19 @@ class AmountField extends StatelessWidget {
   });
 
   /// The typed amount, or null when the field is empty or not a number.
-  static double? parse(String text) => double.tryParse(text.trim());
+  static double? parse(String text) {
+    final value = double.tryParse(text.trim());
+    return value != null && value.isFinite ? value : null;
+  }
+
+  /// [value] as the field shows it: "5", not "5.0", so a whole-number
+  /// filter for items and days still accepts edits.
+  static String textOf(double? value) {
+    if (value == null || !value.isFinite) return '';
+    return value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toString();
+  }
 
   Future<void> _pickUnit(BuildContext context) async {
     final picked = await showUnitPickerSheet(context, initialUnit: unit);

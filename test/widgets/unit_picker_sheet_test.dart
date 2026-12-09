@@ -60,6 +60,17 @@ void main() {
     );
   });
 
+  testWidgets('an unlisted currency survives Confirm and a kind round trip', (
+    tester,
+  ) async {
+    expect(await pick(tester, 'TRY'), 'TRY');
+    final result = await pick(tester, 'TRY', () async {
+      await spin(tester, 0, 1); // Money -> Items
+      await spin(tester, 0, -1); // back to Money
+    });
+    expect(result, 'TRY');
+  });
+
   testWidgets('spinning the kind wheel picks items', (tester) async {
     expect(await pick(tester, 'EUR', () => spin(tester, 0, 1)), 'items');
   });
@@ -71,6 +82,34 @@ void main() {
       await spin(tester, 0, -1); // back to Money
     });
     expect(result, 'RON');
+  });
+
+  test('AmountField.textOf drops .0 and parse rejects non-finite input', () {
+    expect(AmountField.textOf(5.0), '5');
+    expect(AmountField.textOf(12.5), '12.5');
+    expect(AmountField.textOf(null), '');
+    expect(AmountField.parse('Infinity'), isNull);
+    expect(AmountField.parse('NaN'), isNull);
+    expect(AmountField.parse(' 7 '), 7);
+  });
+
+  testWidgets('a whole-number count can be edited after loading', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: AmountField.textOf(5.0));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AmountField(
+            controller: controller,
+            unit: 'items',
+            onUnitChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '${controller.text}1');
+    expect(controller.text, '51');
   });
 
   testWidgets('switching the amount to days drops the cents', (tester) async {

@@ -47,12 +47,15 @@ class UniversalImage extends StatelessWidget {
     final media = MediaQuery.of(context);
     final shown =
         (width != null && width!.isFinite) ? width! : media.size.width;
-    final cacheWidth = (shown * media.devicePixelRatio).round();
+    final decoded = (shown * media.devicePixelRatio).round();
+    // Flutter rejects a cache width of 0 (zero width, or before layout):
+    // decode at full size instead.
+    final cacheWidth = decoded > 0 ? decoded : null;
     // Use RepaintBoundary to isolate this widget's rendering from its parent
     return RepaintBoundary(child: _buildImage(cacheWidth));
   }
 
-  Widget _buildImage(int cacheWidth) {
+  Widget _buildImage(int? cacheWidth) {
     if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
       return _buildNetworkImage(cacheWidth);
     } else if (CloudImageService.isCloudImage(imagePath)) {
@@ -92,7 +95,7 @@ class UniversalImage extends StatelessWidget {
   }
 
   /// Shared images stored in Firestore, cached on the device after first load.
-  Widget _buildCloudImage(int cacheWidth) {
+  Widget _buildCloudImage(int? cacheWidth) {
     return FutureBuilder<File>(
       future: CloudImageService().resolve(imagePath),
       builder: (context, snapshot) {
@@ -107,7 +110,7 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildNetworkImage(int cacheWidth) {
+  Widget _buildNetworkImage(int? cacheWidth) {
     return CachedNetworkImage(
       imageUrl: imagePath,
       fit: fit,
@@ -126,7 +129,7 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildFileImage(String path, int cacheWidth) {
+  Widget _buildFileImage(String path, int? cacheWidth) {
     return FutureBuilder<bool>(
       // Check if file exists first to avoid exceptions
       future: File(path).exists(),

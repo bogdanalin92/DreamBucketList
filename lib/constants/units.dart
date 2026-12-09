@@ -55,6 +55,8 @@ CurrencyOption? currencyByCode(String? code) {
 /// "€1,200", "€12.50" or "1,200 RON". An unknown code is shown after the
 /// amount as it is, so data from a newer app version still reads sensibly.
 String formatBudget(double price, String currencyCode) {
+  // Firestore allows NaN and Infinity; rounding them would throw.
+  if (!price.isFinite) return '';
   // Round to cents first, so 12.999 is "13", not "13.00".
   final cents = (price * 100).round();
   final sign = cents < 0 ? '-' : '';
@@ -69,9 +71,10 @@ String formatBudget(double price, String currencyCode) {
 /// "€1,200", "5 items" or "1 day".
 String formatAmount(double value, String unit) {
   if (!isCountUnit(unit)) return formatBudget(value, unit);
+  if (!value.isFinite) return '';
   final n = value.round();
   final word = unit == unitDays ? 'day' : 'item';
-  return '${n < 0 ? '-' : ''}${_grouped(n.abs())} $word${n == 1 ? '' : 's'}';
+  return '${n < 0 ? '-' : ''}${_grouped(n.abs())} $word${n.abs() == 1 ? '' : 's'}';
 }
 
 String _grouped(int n) =>

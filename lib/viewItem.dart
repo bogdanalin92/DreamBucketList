@@ -50,7 +50,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     itemController = TextEditingController(text: widget.bucketlistitem.item);
     _unit = widget.bucketlistitem.unit;
     priceController = TextEditingController(
-      text: widget.bucketlistitem.price?.toString() ?? '',
+      text: AmountField.textOf(widget.bucketlistitem.price),
     );
     imageController = TextEditingController(
       text: widget.bucketlistitem.image ?? '',

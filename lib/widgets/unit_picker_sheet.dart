@@ -30,6 +30,9 @@ class _UnitPickerState extends State<UnitPicker> {
 
   late int _kind;
   late int _currency;
+  // Until the wheel moves, Confirm keeps the initial code, even one this
+  // version does not list (a newer app may have saved it).
+  bool _currencyMoved = false;
   late final FixedExtentScrollController _kindController;
   late final FixedExtentScrollController _currencyController;
 
@@ -53,7 +56,14 @@ class _UnitPickerState extends State<UnitPicker> {
     super.dispose();
   }
 
-  String get _unit => _kindUnits[_kind] ?? supportedCurrencies[_currency].code;
+  String get _unit {
+    final kindUnit = _kindUnits[_kind];
+    if (kindUnit != null) return kindUnit;
+    if (!_currencyMoved && isCurrencyCode(widget.initialUnit)) {
+      return widget.initialUnit;
+    }
+    return supportedCurrencies[_currency].code;
+  }
 
   Widget _row(String text, TextStyle? style) => Center(
     child: FittedBox(
@@ -103,7 +113,10 @@ class _UnitPickerState extends State<UnitPicker> {
                           child: CupertinoPicker(
                             scrollController: _currencyController,
                             itemExtent: 44,
-                            onSelectedItemChanged: (i) => _currency = i,
+                            onSelectedItemChanged: (i) {
+                              _currency = i;
+                              _currencyMoved = true;
+                            },
                             children: [
                               for (final c in supportedCurrencies)
                                 _row('${c.code}  ${c.name}', style),
