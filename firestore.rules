@@ -20,14 +20,15 @@ service cloud.firestore {
     }
 
     // The 13 fields the app writes, plus `removing` (set just before a hard
-    // delete). completedAt and currency (Phase G) are optional. lastModified/timestamp may be a client or server timestamp (old
-    // app versions use server time). On update a field equal to its stored
+    // delete). completedAt and unit (Phase G) are optional; unit is what
+    // price counts: a currency code, 'items' or 'days'. lastModified/timestamp
+    // may be a client or server timestamp (old app versions use server time). On update a field equal to its stored
     // value passes the length caps, so legacy over-limit shared items can
     // still be unshared or tombstoned; [old] is {} on create.
     function validItem(d, old) {
       return d.keys().hasOnly(['userId', 'item', 'price', 'details', 'complete',
           'shareable', 'image', 'isDeleted', 'lastModified', 'timestamp', 'tags',
-          'removing', 'completedAt', 'currency']) &&
+          'removing', 'completedAt', 'unit']) &&
         d.keys().hasAll(['userId', 'item', 'complete', 'shareable', 'isDeleted']) &&
         d.item is string && d.item.size() >= 1 &&
           (d.item.size() <= 200 || d.item == old.get('item', null)) &&
@@ -45,8 +46,8 @@ service cloud.firestore {
         (d.get('lastModified', null) == null || d.lastModified is timestamp) &&
         (d.get('timestamp', null) == null || d.timestamp is timestamp) &&
         (d.get('completedAt', null) == null || d.completedAt is timestamp) &&
-        (d.get('currency', null) == null ||
-          (d.currency is string && d.currency.matches('^[A-Z]{3}$')));
+        (d.get('unit', null) == null || (d.unit is string &&
+          (d.unit.matches('^[A-Z]{3}$') || d.unit in ['items', 'days'])));
     }
 
     // A live private item's own photo (firestore-image: marker) after this

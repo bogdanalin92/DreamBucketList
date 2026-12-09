@@ -15,8 +15,9 @@ class BucketListItem {
   final List<String> tags; // New field for storing tags
   // When the dream was reached; null for open dreams and legacy reached ones.
   final DateTime? completedAt;
-  // ISO 4217 code of [price]; null means "the user's default currency".
-  final String? currency;
+  // What [price] counts: a unit code ('EUR'), 'items' or 'days'.
+  // null means money in the user's default unit (dreams before units).
+  final String? unit;
   // Local-only flags: never written to Firestore.
   final bool localOnly;
   final bool hasRemoteCopy;
@@ -36,7 +37,7 @@ class BucketListItem {
     this.isSyncedWithFirebase = false,
     this.tags = const [], // Default to empty list
     this.completedAt,
-    this.currency,
+    this.unit,
     this.localOnly = false,
     this.hasRemoteCopy = false,
     this.removeFromBackup = false,
@@ -66,9 +67,9 @@ class BucketListItem {
     bool clearPrice = false,
     bool clearDetails = false,
     DateTime? completedAt,
-    String? currency,
+    String? unit,
     bool clearCompletedAt = false,
-    bool clearCurrency = false,
+    bool clearUnit = false,
   }) {
     return BucketListItem(
       userId: userId ?? this.userId,
@@ -84,7 +85,7 @@ class BucketListItem {
       isSyncedWithFirebase: isSyncedWithFirebase ?? this.isSyncedWithFirebase,
       tags: tags ?? this.tags,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
-      currency: clearCurrency ? null : (currency ?? this.currency),
+      unit: clearUnit ? null : (unit ?? this.unit),
       localOnly: localOnly ?? this.localOnly,
       hasRemoteCopy: hasRemoteCopy ?? this.hasRemoteCopy,
       removeFromBackup: removeFromBackup ?? this.removeFromBackup,
@@ -106,7 +107,7 @@ class BucketListItem {
       'isSyncedWithFirebase': isSyncedWithFirebase,
       'tags': tags, // Add tags to JSON output
       'completedAt': completedAt?.toIso8601String(),
-      'currency': currency,
+      'unit': unit,
       'localOnly': localOnly,
       'hasRemoteCopy': hasRemoteCopy,
       'removeFromBackup': removeFromBackup,
@@ -138,7 +139,7 @@ class BucketListItem {
           json['completedAt'] != null
               ? DateTime.parse(json['completedAt'] as String)
               : null,
-      currency: json['currency'] as String?,
+      unit: json['unit'] as String?,
       localOnly: legacy || (json['localOnly'] as bool? ?? false),
       hasRemoteCopy: json['hasRemoteCopy'] as bool? ?? false,
       removeFromBackup: json['removeFromBackup'] as bool? ?? false,
@@ -156,7 +157,7 @@ class BucketListItem {
       localOnly == other.localOnly &&
       isSyncedWithFirebase == other.isSyncedWithFirebase &&
       image == other.image &&
-      currency == other.currency &&
+      unit == other.unit &&
       // Same instant, whether stored as UTC or local time.
       (completedAt == null
           ? other.completedAt == null

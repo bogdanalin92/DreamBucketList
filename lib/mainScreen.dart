@@ -16,6 +16,8 @@ import 'widgets/backup_notice_dialog.dart';
 import 'widgets/local_only_badge.dart';
 import 'widgets/native_ad_item_widget.dart';
 import 'constants/dream_placeholders.dart';
+import 'constants/units.dart';
+import 'services/preferences_service.dart';
 import 'widgets/universal_image.dart'; // Import the UniversalImage widget
 
 class Mainscreen extends StatefulWidget {
@@ -282,7 +284,10 @@ class MainscreenState extends State<Mainscreen>
                       if (item.price != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          '\$${item.price!.toStringAsFixed(2)}',
+                          formatAmount(
+                            item.price!,
+                            item.unit ?? PreferencesService.defaultCurrency,
+                          ),
                           style: TextStyle(
                             color: Color.alphaBlend(
                               Color.alphaBlend(

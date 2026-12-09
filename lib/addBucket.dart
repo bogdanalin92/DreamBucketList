@@ -3,7 +3,8 @@ import 'package:bucketlist/widgets/custom_text_form_field.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
 import 'package:bucketlist/widgets/optimized_filter_chip.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'dart:async';
+
 import 'package:provider/provider.dart';
 import 'models/bucket_list_item.dart';
 import 'viewmodels/bucket_list_view_model.dart';
@@ -11,6 +12,9 @@ import 'mainScreen.dart';
 import 'utils/image_picker_helper.dart';
 import 'constants/input_limits.dart';
 import 'widgets/backup_options.dart';
+import 'constants/units.dart';
+import 'services/preferences_service.dart';
+import 'widgets/amount_field.dart';
 import 'widgets/universal_image.dart';
 import 'constants/tag_constants.dart'; // Import tag constants
 
@@ -28,6 +32,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
   final _imageUrlController = TextEditingController();
   final _descriptionController = TextEditingController();
   bool _isComplete = false;
+  String _unit = PreferencesService.defaultCurrency;
   bool _isShareable = false;
   bool _deviceOnly = false; // account users only; default off
   bool _isSubmitting = false;
@@ -53,6 +58,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     _descriptionController.clear();
     setState(() {
       _isComplete = false;
+      _unit = PreferencesService.defaultCurrency;
       _isShareable = false;
       _deviceOnly = false;
       _isSubmitting = false;
@@ -142,11 +148,24 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                 ? null
                 : _imageUrlController.text.trim();
 
+        final amount = AmountField.parse(_priceController.text);
+        final unit = _unit;
+        if (amount != null && isCurrencyCode(unit)) {
+          // The last currency used becomes the default for new dreams. Not
+          // awaited: a failed preference write must not block the dream.
+          unawaited(
+            PreferencesService.getInstance().then(
+              (prefs) => prefs.setDefaultCurrency(unit),
+            ),
+          );
+        }
+
         final item = BucketListItem(
           userId: userId,
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           item: _itemController.text.trim(),
-          price: double.tryParse(_priceController.text),
+          price: amount,
+          unit: amount == null ? null : unit,
           image: imagePath,
           details:
               _descriptionController.text.trim().isEmpty
@@ -241,16 +260,10 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    CustomTextFormField(
+                    AmountField(
                       controller: _priceController,
-                      labelText: 'Estimated Price (optional)',
-                      prefixIcon: Icons.attach_money,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+\.?\d{0,2}'),
-                        ),
-                      ],
+                      unit: _unit,
+                      onUnitChanged: (unit) => setState(() => _unit = unit),
                     ),
                     const SizedBox(height: 16),
                     // Tags section styled like other input fields

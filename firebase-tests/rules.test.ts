@@ -305,11 +305,13 @@ describe('shares', () => {
 
 describe('Phase G optional fields', () => {
   const path = 'bucket_list_items/i1';
-  it('accepts a completedAt timestamp and a 3-letter currency', async () => {
-    await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: Timestamp.now(), currency: 'RON' })));
+  it('accepts a completedAt timestamp and every kind of unit', async () => {
+    for (const unit of ['RON', 'items', 'days']) {
+      await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: Timestamp.now(), unit })));
+    }
   });
   it('accepts null values', async () => {
-    await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: null, currency: null })));
+    await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: null, unit: null })));
   });
   it('still accepts legacy items without either field', async () => {
     await assertSucceeds(setDoc(doc(owner(), path), item()));
@@ -317,9 +319,9 @@ describe('Phase G optional fields', () => {
   it('rejects a completedAt that is not a timestamp', async () => {
     await assertFails(setDoc(doc(owner(), path), item({ completedAt: '2026-05-01' })));
   });
-  it('rejects a currency that is not 3 capital letters', async () => {
-    for (const currency of ['', 'ron', 'EURO', 'E1R', 42]) {
-      await assertFails(setDoc(doc(owner(), path), item({ currency })));
+  it('rejects a unit that is neither a currency code nor items/days', async () => {
+    for (const unit of ['', 'ron', 'EURO', 'E1R', 'Items', 'hours', 42]) {
+      await assertFails(setDoc(doc(owner(), path), item({ unit })));
     }
   });
 });

@@ -8,6 +8,8 @@ import 'package:bucketlist/utils/qr_scanner_util.dart';
 import 'package:bucketlist/widgets/shared_empty_state.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
 import 'package:bucketlist/constants/dream_placeholders.dart';
+import 'package:bucketlist/constants/units.dart';
+import 'package:bucketlist/services/preferences_service.dart';
 import 'package:bucketlist/widgets/universal_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -294,7 +296,10 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
                 subtitle:
                     item.price != null
                         ? Text(
-                          '\$${item.price!.toStringAsFixed(2)}',
+                          formatAmount(
+                            item.price!,
+                            item.unit ?? PreferencesService.defaultCurrency,
+                          ),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w500,

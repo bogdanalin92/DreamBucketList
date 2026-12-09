@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'models/bucket_list_item.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'utils/image_picker_helper.dart';
 import 'widgets/medium_rectangle_ad_widget.dart';
 import 'constants/dream_placeholders.dart';
+import 'constants/units.dart';
+import 'services/preferences_service.dart';
+import 'widgets/amount_field.dart';
 import 'widgets/universal_image.dart';
 import 'widgets/custom_text_form_field.dart';
 import 'widgets/optimized_filter_chip.dart';
@@ -29,6 +31,8 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
   late TextEditingController imageController;
   late TextEditingController detailsController;
   late bool isComplete;
+  // null for a dream from before units: shown in the default currency.
+  String? _unit;
   late bool isShareable; // Add shareable state
   late bool _deviceOnly; // account users only
   late List<String> _selectedTags; // For storing selected tags
@@ -44,6 +48,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
 
   void _initializeControllers() {
     itemController = TextEditingController(text: widget.bucketlistitem.item);
+    _unit = widget.bucketlistitem.unit;
     priceController = TextEditingController(
       text: widget.bucketlistitem.price?.toString() ?? '',
     );
@@ -151,12 +156,6 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     );
   }
 
-  double? _parsePrice(String? text) {
-    if (text == null || text.isEmpty) return null;
-    final cleanString = text.replaceAll(RegExp(r'[^\d.]'), '');
-    return double.tryParse(cleanString);
-  }
-
   Future<void> _pickAndUploadImage() async {
     // Set uploading state to prevent multiple simultaneous uploads
     setState(() {
@@ -207,7 +206,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     final String? imageUrl =
         imageController.text.isEmpty ? null : imageController.text;
 
-    final price = _parsePrice(priceController.text);
+    final price = AmountField.parse(priceController.text);
     final details = detailsController.text;
 
     var updatedItem = widget.bucketlistitem
@@ -215,6 +214,9 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
           item: itemController.text,
           price: price,
           clearPrice: price == null,
+          // A dream from before units keeps unit null until one is picked.
+          unit: price == null ? null : _unit,
+          clearUnit: price == null,
           image: imageUrl,
           clearImage: imageUrl == null,
           details: details.isEmpty ? null : details,
@@ -514,7 +516,11 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
-                                    '\$${widget.bucketlistitem.price!.toStringAsFixed(2)}',
+                                    formatAmount(
+                                      widget.bucketlistitem.price!,
+                                      widget.bucketlistitem.unit ??
+                                          PreferencesService.defaultCurrency,
+                                    ),
                                     style: TextStyle(
                                       color:
                                           theme.colorScheme.onPrimaryContainer,
@@ -674,16 +680,11 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                             },
                           ),
                           const SizedBox(height: 16),
-                          CustomTextFormField(
+                          AmountField(
                             controller: priceController,
-                            labelText: 'Estimated Price (optional)',
-                            prefixIcon: Icons.attach_money,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d+\.?\d{0,2}'),
-                              ),
-                            ],
+                            unit: _unit ?? PreferencesService.defaultCurrency,
+                            onUnitChanged:
+                                (unit) => setState(() => _unit = unit),
                           ),
                           const SizedBox(height: 16),
                           // Add tag selector in edit mode

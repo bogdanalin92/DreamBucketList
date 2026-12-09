@@ -1,11 +1,21 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/units.dart';
+
 class PreferencesService {
   /// Legacy consent: given when private dream photos always stayed on the
   /// device, so it only covers shared dreams.
   static const String _photoConsentKey = 'photo_consent';
   static const String _photoBackupConsentKey = 'photo_backup_consent';
   static const String _uploadedImagePrefix = 'uploaded_image_';
+  static const String _defaultCurrencyKey = 'default_currency';
+
+  static String? _defaultCurrency;
+
+  /// The last currency the user picked: the unit of new dreams and of
+  /// dreams saved before units existed. Read synchronously by screens, so
+  /// main() loads it before the first frame.
+  static String get defaultCurrency => _defaultCurrency ?? fallbackCurrency;
 
   static PreferencesService? _instance;
   late SharedPreferences _prefs;
@@ -22,6 +32,14 @@ class PreferencesService {
 
   Future<void> _init() async {
     _prefs = await SharedPreferences.getInstance();
+    final saved = _prefs.getString(_defaultCurrencyKey);
+    _defaultCurrency = isCurrencyCode(saved) ? saved : null;
+  }
+
+  Future<void> setDefaultCurrency(String code) async {
+    if (!isCurrencyCode(code)) return;
+    _defaultCurrency = code;
+    await _prefs.setString(_defaultCurrencyKey, code);
   }
 
   bool getPhotoConsent() {

@@ -1,4 +1,4 @@
-import 'package:bucketlist/constants/currencies.dart';
+import 'package:bucketlist/constants/units.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -36,6 +36,30 @@ void main() {
         expect(c.code, matches(RegExp(r'^[A-Z]{3}$')));
       }
       expect(currencyByCode(fallbackCurrency), isNotNull);
+    });
+  });
+
+  group('units', () {
+    test('formatAmount counts items and days with plural words', () {
+      expect(formatAmount(5, unitItems), '5 items');
+      expect(formatAmount(1, unitItems), '1 item');
+      expect(formatAmount(1, unitDays), '1 day');
+      expect(formatAmount(1200, unitDays), '1,200 days');
+      expect(formatAmount(2.6, unitDays), '3 days');
+    });
+
+    test('formatAmount formats money units as budgets', () {
+      expect(formatAmount(1200, 'EUR'), '€1,200');
+      expect(formatAmount(5, 'RON'), '5 RON');
+    });
+
+    test('isValidUnit matches what the rules accept', () {
+      for (final ok in ['EUR', 'RON', unitItems, unitDays]) {
+        expect(isValidUnit(ok), isTrue, reason: ok);
+      }
+      for (final bad in [null, '', 'Items', 'hours', 'eur', 'EURO']) {
+        expect(isValidUnit(bad), isFalse, reason: '$bad');
+      }
     });
   });
 

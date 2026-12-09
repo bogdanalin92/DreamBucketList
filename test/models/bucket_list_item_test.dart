@@ -75,29 +75,29 @@ void main() {
     expect(i.removeFromBackup, isFalse);
   });
 
-  group('completedAt and currency', () {
+  group('completedAt and unit', () {
     final reached = DateTime.utc(2026, 5, 3, 10);
 
     test('round-trip through toJson/fromJson', () {
       final i = BucketListItem.fromJson(
-        base().copyWith(completedAt: reached, currency: 'RON').toJson(),
+        base().copyWith(completedAt: reached, unit: 'RON').toJson(),
       );
       expect(i.completedAt, reached);
-      expect(i.currency, 'RON');
+      expect(i.unit, 'RON');
     });
 
     test('missing keys default to null', () {
       final i = BucketListItem.fromJson(oldJson());
       expect(i.completedAt, isNull);
-      expect(i.currency, isNull);
+      expect(i.unit, isNull);
     });
 
     test('clear flags remove the values', () {
       final i = base()
-          .copyWith(completedAt: reached, currency: 'RON')
-          .copyWith(clearCompletedAt: true, clearCurrency: true);
+          .copyWith(completedAt: reached, unit: 'RON')
+          .copyWith(clearCompletedAt: true, clearUnit: true);
       expect(i.completedAt, isNull);
-      expect(i.currency, isNull);
+      expect(i.unit, isNull);
     });
 
     test('withCompletion stamps, keeps and clears the date', () {
@@ -145,7 +145,7 @@ void main() {
         base().copyWith(localOnly: true),
         base().copyWith(isSyncedWithFirebase: true),
         base().copyWith(image: 'b.png'),
-        base().copyWith(currency: 'RON'),
+        base().copyWith(unit: 'RON'),
         base().copyWith(completedAt: DateTime.utc(2026)),
       ]) {
         expect(base().hasSameContent(changed), isFalse);

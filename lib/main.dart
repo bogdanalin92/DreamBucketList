@@ -10,6 +10,7 @@ import 'package:bucketlist/services/ad_factory_manager.dart';
 import 'package:bucketlist/services/ad_service.dart';
 import 'package:bucketlist/services/firebase_services_factory.dart';
 import 'package:bucketlist/services/local_storage_service.dart';
+import 'package:bucketlist/services/preferences_service.dart';
 import 'package:bucketlist/services/sync_service.dart';
 import 'package:bucketlist/viewmodels/auth_view_model.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,8 @@ void main() async {
 
   // Initialize SharedPreferences first
   final prefs = await SharedPreferences.getInstance();
+  // Reuses the instance above; screens read the default currency sync.
+  await PreferencesService.getInstance();
 
   // Initialize Firebase
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);

@@ -1,4 +1,16 @@
-/// A currency the budget picker offers.
+/// What a dream's amount counts: money in a currency, or a number of items
+/// or days. Stored in [BucketListItem.unit]; null means money in the user's
+/// default currency.
+const String unitItems = 'items';
+const String unitDays = 'days';
+
+/// Units that count whole things rather than money.
+bool isCountUnit(String? unit) => unit == unitItems || unit == unitDays;
+
+/// The units Firestore rules accept.
+bool isValidUnit(String? unit) => isCountUnit(unit) || isCurrencyCode(unit);
+
+/// A currency the unit picker offers.
 class CurrencyOption {
   final String code;
 
@@ -46,16 +58,24 @@ String formatBudget(double price, String currencyCode) {
   // Round to cents first, so 12.999 is "13", not "13.00".
   final cents = (price * 100).round();
   final sign = cents < 0 ? '-' : '';
-  final whole = (cents.abs() ~/ 100).toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => ',',
-  );
   final fraction = cents.abs() % 100;
+  final whole = _grouped(cents.abs() ~/ 100);
   final amount =
       fraction == 0 ? whole : '$whole.${fraction.toString().padLeft(2, '0')}';
   final symbol = currencyByCode(currencyCode)?.symbol;
   return symbol != null ? '$sign$symbol$amount' : '$sign$amount $currencyCode';
 }
+
+/// "€1,200", "5 items" or "1 day".
+String formatAmount(double value, String unit) {
+  if (!isCountUnit(unit)) return formatBudget(value, unit);
+  final n = value.round();
+  final word = unit == unitDays ? 'day' : 'item';
+  return '${n < 0 ? '-' : ''}${_grouped(n.abs())} $word${n == 1 ? '' : 's'}';
+}
+
+String _grouped(int n) =>
+    n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 const _months = [
   'January', 'February', 'March', 'April', 'May', 'June', //

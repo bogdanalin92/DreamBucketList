@@ -129,40 +129,36 @@ void main() {
   });
 
   test(
-    'upsert writes completedAt and currency, and omits them when unset',
+    'upsert writes completedAt and unit, and omits them when unset',
     () async {
       final ref = firestore.collection('bucket_list_items').doc('a');
       final reached = DateTime.utc(2026, 5, 3);
       await service.upsertBucketListItem(
-        dream(
-          null,
-        ).copyWith(complete: true, completedAt: reached, currency: 'RON'),
+        dream(null).copyWith(complete: true, completedAt: reached, unit: 'RON'),
       );
       var data = (await ref.get()).data()!;
       expect((data['completedAt'] as Timestamp).toDate().toUtc(), reached);
-      expect(data['currency'], 'RON');
+      expect(data['unit'], 'RON');
       final fetched = (await service.fetchAccountItems()).single;
       expect(fetched.completedAt, reached);
-      expect(fetched.currency, 'RON');
+      expect(fetched.unit, 'RON');
 
       // Keys stay absent, so rules older than Phase G accept the write.
       await service.upsertBucketListItem(dream(null));
       data = (await ref.get()).data()!;
       expect(data.containsKey('completedAt'), isFalse);
-      expect(data.containsKey('currency'), isFalse);
+      expect(data.containsKey('unit'), isFalse);
     },
   );
 
   test(
-    'a malformed currency is left out, so the write still passes rules',
+    'a malformed unit is left out, so the write still passes rules',
     () async {
-      await service.upsertBucketListItem(
-        dream(null).copyWith(currency: 'euro'),
-      );
+      await service.upsertBucketListItem(dream(null).copyWith(unit: 'hours'));
       final data =
           (await firestore.collection('bucket_list_items').doc('a').get())
               .data()!;
-      expect(data.containsKey('currency'), isFalse);
+      expect(data.containsKey('unit'), isFalse);
     },
   );
 
