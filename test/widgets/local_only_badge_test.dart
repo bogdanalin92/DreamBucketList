@@ -9,7 +9,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_wrap(const LocalOnlyBadge()));
     expect(find.text('On this device only'), findsOneWidget);
-    expect(find.byIcon(Icons.phone_android), findsOneWidget);
+    expect(find.byIcon(Icons.smartphone_outlined), findsOneWidget);
     expect(
       find.bySemanticsLabel('Stored on this device only, not backed up'),
       findsOneWidget,
@@ -22,6 +22,27 @@ void main() {
     expect(find.text('On this device only'), findsNothing);
     expect(find.byType(SizedBox), findsWidgets);
     expect(find.byType(Chip), findsNothing);
+  });
+
+  testWidgets('shared and backed-up indicators', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _wrap(
+        const Column(
+          children: [
+            DreamStatusIndicator(DreamStatus.shared),
+            DreamStatusIndicator(DreamStatus.backedUp),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('Shared'), findsOneWidget);
+    expect(find.byIcon(Icons.people_outline), findsOneWidget);
+    expect(find.text('Backed up'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_outlined), findsOneWidget);
+    expect(find.bySemanticsLabel('Shared with friends'), findsOneWidget);
+    expect(find.bySemanticsLabel('Backed up to your account'), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('does not overflow at large text scale in a narrow box', (
