@@ -46,4 +46,44 @@ void main() {
     vm.dispose();
     await fake.controller.close();
   });
+
+  test('a currency- or completedAt-only change reaches the UI', () async {
+    final fake = FakeSyncService();
+    final vm = BucketListViewModel(syncService: fake);
+    final a = BucketListItem(userId: 'u', id: 'a', item: 'A');
+    final settle = () => Future<void>.delayed(Duration.zero);
+
+    fake.controller.add([a]);
+    await settle();
+    fake.controller.add([a.copyWith(currency: 'USD')]);
+    await settle();
+    expect(vm.items.single.currency, 'USD');
+
+    final reached = DateTime.utc(2026, 5, 1);
+    fake.controller.add([a.copyWith(currency: 'USD', completedAt: reached)]);
+    await settle();
+    expect(vm.items.single.completedAt, reached);
+
+    vm.dispose();
+    await fake.controller.close();
+  });
+
+  test('toggleItemComplete stamps and clears completedAt', () async {
+    final fake = FakeSyncService();
+    final vm = BucketListViewModel(syncService: fake);
+    final a = BucketListItem(userId: 'u', id: 'a', item: 'A');
+    fake.controller.add([]); // let initialization finish before dispose
+    await Future<void>.delayed(Duration.zero);
+
+    await vm.toggleItemComplete(a);
+    expect(fake.updated.last.complete, isTrue);
+    expect(fake.updated.last.completedAt, isNotNull);
+
+    await vm.toggleItemComplete(fake.updated.last);
+    expect(fake.updated.last.complete, isFalse);
+    expect(fake.updated.last.completedAt, isNull);
+
+    vm.dispose();
+    await fake.controller.close();
+  });
 }

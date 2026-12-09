@@ -302,3 +302,24 @@ describe('shares', () => {
     await assertFails(setDoc(doc(other(), `shares/${OWNER}`), share()));
   });
 });
+
+describe('Phase G optional fields', () => {
+  const path = 'bucket_list_items/i1';
+  it('accepts a completedAt timestamp and a 3-letter currency', async () => {
+    await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: Timestamp.now(), currency: 'RON' })));
+  });
+  it('accepts null values', async () => {
+    await assertSucceeds(setDoc(doc(owner(), path), item({ completedAt: null, currency: null })));
+  });
+  it('still accepts legacy items without either field', async () => {
+    await assertSucceeds(setDoc(doc(owner(), path), item()));
+  });
+  it('rejects a completedAt that is not a timestamp', async () => {
+    await assertFails(setDoc(doc(owner(), path), item({ completedAt: '2026-05-01' })));
+  });
+  it('rejects a currency that is not 3 capital letters', async () => {
+    for (const currency of ['', 'ron', 'EURO', 'E1R', 42]) {
+      await assertFails(setDoc(doc(owner(), path), item({ currency })));
+    }
+  });
+});

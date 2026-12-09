@@ -74,4 +74,41 @@ void main() {
     expect(i.hasRemoteCopy, isFalse);
     expect(i.removeFromBackup, isFalse);
   });
+
+  group('completedAt and currency', () {
+    final reached = DateTime.utc(2026, 5, 3, 10);
+
+    test('round-trip through toJson/fromJson', () {
+      final i = BucketListItem.fromJson(
+        base().copyWith(completedAt: reached, currency: 'RON').toJson(),
+      );
+      expect(i.completedAt, reached);
+      expect(i.currency, 'RON');
+    });
+
+    test('missing keys default to null', () {
+      final i = BucketListItem.fromJson(oldJson());
+      expect(i.completedAt, isNull);
+      expect(i.currency, isNull);
+    });
+
+    test('clear flags remove the values', () {
+      final i = base()
+          .copyWith(completedAt: reached, currency: 'RON')
+          .copyWith(clearCompletedAt: true, clearCurrency: true);
+      expect(i.completedAt, isNull);
+      expect(i.currency, isNull);
+    });
+
+    test('withCompletion stamps, keeps and clears the date', () {
+      final done = base().withCompletion(true, now: reached);
+      expect(done.complete, isTrue);
+      expect(done.completedAt, reached);
+      // Unchanged state keeps the original date.
+      expect(done.withCompletion(true).completedAt, reached);
+      final undone = done.withCompletion(false);
+      expect(undone.complete, isFalse);
+      expect(undone.completedAt, isNull);
+    });
+  });
 }

@@ -153,6 +153,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
                   ? null
                   : _descriptionController.text.trim(),
           complete: _isComplete,
+          completedAt: _isComplete ? DateTime.now().toUtc() : null,
           shareable: _isShareable && !_deviceOnly && !authProvider.isAnonymous,
           localOnly: _deviceOnly,
           tags: List<String>.from(

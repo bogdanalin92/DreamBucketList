@@ -144,6 +144,13 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
           ),
           'timestamp': FieldValue.serverTimestamp(),
           'tags': item.tags,
+          // Delete, not null, when unset: the key stays absent, as rules
+          // older than Phase G require.
+          'completedAt':
+              item.completedAt == null
+                  ? FieldValue.delete()
+                  : Timestamp.fromDate(item.completedAt!),
+          'currency': item.currency ?? FieldValue.delete(),
           // A delete that failed after its marker must not leave the item
           // deletable by 1.0.1+13 once it is backed up again.
           'removing': FieldValue.delete(),
@@ -306,6 +313,8 @@ class FirebaseServiceImpl implements FirebaseServiceInterface {
       lastModified: (data['lastModified'] as Timestamp?)?.toDate(),
       isSyncedWithFirebase: true,
       tags: List<String>.from(data['tags'] ?? const []),
+      completedAt: (data['completedAt'] as Timestamp?)?.toDate().toUtc(),
+      currency: data['currency'] as String?,
     );
   }
 }

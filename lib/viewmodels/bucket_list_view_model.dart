@@ -199,7 +199,9 @@ class BucketListViewModel extends BaseViewModel {
           list1[i].shareable != list2[i].shareable ||
           list1[i].localOnly != list2[i].localOnly ||
           list1[i].isSyncedWithFirebase != list2[i].isSyncedWithFirebase ||
-          list1[i].image != list2[i].image) {
+          list1[i].image != list2[i].image ||
+          list1[i].completedAt != list2[i].completedAt ||
+          list1[i].currency != list2[i].currency) {
         return false;
       }
 
@@ -230,7 +232,9 @@ class BucketListViewModel extends BaseViewModel {
           list1[i]['localOnly'] != list2[i]['localOnly'] ||
           list1[i]['isSyncedWithFirebase'] !=
               list2[i]['isSyncedWithFirebase'] ||
-          list1[i]['image'] != list2[i]['image']) {
+          list1[i]['image'] != list2[i]['image'] ||
+          list1[i]['completedAt'] != list2[i]['completedAt'] ||
+          list1[i]['currency'] != list2[i]['currency']) {
         return false;
       }
 
@@ -381,7 +385,7 @@ class BucketListViewModel extends BaseViewModel {
 
   /// Toggle the completion status of a bucket list item
   Future<void> toggleItemComplete(BucketListItem item) async {
-    final updatedItem = item.copyWith(complete: !item.complete);
+    final updatedItem = item.withCompletion(!item.complete);
     await updateBucketListItem(updatedItem);
   }
 

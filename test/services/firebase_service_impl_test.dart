@@ -128,6 +128,31 @@ void main() {
     expect(fetched.single.lastModified!.toUtc(), edited);
   });
 
+  test(
+    'upsert writes completedAt and currency, and omits them when unset',
+    () async {
+      final ref = firestore.collection('bucket_list_items').doc('a');
+      final reached = DateTime.utc(2026, 5, 3);
+      await service.upsertBucketListItem(
+        dream(
+          null,
+        ).copyWith(complete: true, completedAt: reached, currency: 'RON'),
+      );
+      var data = (await ref.get()).data()!;
+      expect((data['completedAt'] as Timestamp).toDate().toUtc(), reached);
+      expect(data['currency'], 'RON');
+      final fetched = (await service.fetchAccountItems()).single;
+      expect(fetched.completedAt, reached);
+      expect(fetched.currency, 'RON');
+
+      // Keys stay absent, so rules older than Phase G accept the write.
+      await service.upsertBucketListItem(dream(null));
+      data = (await ref.get()).data()!;
+      expect(data.containsKey('completedAt'), isFalse);
+      expect(data.containsKey('currency'), isFalse);
+    },
+  );
+
   group('photo backup', () {
     test('upload stores blob with owner', () async {
       await prefs.setPhotoBackupConsent(true);
