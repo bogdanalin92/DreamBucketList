@@ -15,6 +15,7 @@ import 'services/ad_service.dart';
 import 'widgets/backup_notice_dialog.dart';
 import 'widgets/local_only_badge.dart';
 import 'widgets/native_ad_item_widget.dart';
+import 'constants/dream_placeholders.dart';
 import 'widgets/universal_image.dart'; // Import the UniversalImage widget
 
 class Mainscreen extends StatefulWidget {
@@ -258,8 +259,8 @@ class MainscreenState extends State<Mainscreen>
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                if (item.image != null) _buildItemImage(item),
-                if (item.image != null) const SizedBox(width: 16),
+                _buildItemImage(item),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,7 +352,7 @@ class MainscreenState extends State<Mainscreen>
         child: Hero(
           tag: 'image_${item.id}',
           child: UniversalImage(
-            imagePath: item.image!,
+            imagePath: dreamImageOf(item),
             fit: BoxFit.cover,
             placeholder: Container(
               width: 60,

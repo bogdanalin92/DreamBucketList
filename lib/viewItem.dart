@@ -5,6 +5,7 @@ import 'models/bucket_list_item.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'utils/image_picker_helper.dart';
 import 'widgets/medium_rectangle_ad_widget.dart';
+import 'constants/dream_placeholders.dart';
 import 'widgets/universal_image.dart';
 import 'widgets/custom_text_form_field.dart';
 import 'widgets/optimized_filter_chip.dart';
@@ -209,20 +210,21 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
     final price = _parsePrice(priceController.text);
     final details = detailsController.text;
 
-    var updatedItem = widget.bucketlistitem.copyWith(
-      item: itemController.text,
-      price: price,
-      clearPrice: price == null,
-      image: imageUrl,
-      clearImage: imageUrl == null,
-      details: details.isEmpty ? null : details,
-      clearDetails: details.isEmpty,
-      complete: isComplete,
-      shareable: shareable,
-      tags: List<String>.from(
-        _selectedTags,
-      ), // Ensure we create a new list from _selectedTags
-    );
+    var updatedItem = widget.bucketlistitem
+        .copyWith(
+          item: itemController.text,
+          price: price,
+          clearPrice: price == null,
+          image: imageUrl,
+          clearImage: imageUrl == null,
+          details: details.isEmpty ? null : details,
+          clearDetails: details.isEmpty,
+          shareable: shareable,
+          tags: List<String>.from(
+            _selectedTags,
+          ), // Ensure we create a new list from _selectedTags
+        )
+        .withCompletion(isComplete);
 
     // Navigate back immediately
     if (mounted) {
@@ -444,7 +446,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  if (!_isEditMode && widget.bucketlistitem.image != null)
+                  if (!_isEditMode)
                     Container(
                       height: 200,
                       width: double.infinity,
@@ -460,7 +462,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
                             Hero(
                               tag: 'image_${widget.bucketlistitem.id}',
                               child: UniversalImage(
-                                imagePath: widget.bucketlistitem.image!,
+                                imagePath: dreamImageOf(widget.bucketlistitem),
                                 fit: BoxFit.cover,
                                 placeholder: Center(
                                   child: CircularProgressIndicator(
