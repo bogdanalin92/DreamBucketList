@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:bucketlist/addBucket.dart';
+import 'package:bucketlist/mainScreen.dart';
 import 'package:bucketlist/models/bucket_list_item.dart';
 import 'package:bucketlist/providers/auth_provider.dart';
+import 'package:bucketlist/providers/user_provider.dart';
 import 'package:bucketlist/screens/qr_code_screen.dart';
 import 'package:bucketlist/screens/shared_bucket_list_screen.dart';
 import 'package:bucketlist/services/ad_service.dart';
@@ -97,8 +99,9 @@ class _Sync implements SyncService {
 
   @override
   final Future<void> ready = Future.value();
+  bool notice = true;
   @override
-  bool get backupNoticePending => true;
+  bool get backupNoticePending => notice;
   @override
   Stream<List<BucketListItem>> getBucketListStream() => controller.stream;
   @override
@@ -136,6 +139,42 @@ Widget _addApp(AuthProvider auth) => MultiProvider(
   ],
   child: const MaterialApp(home: AddBucketListScreen()),
 );
+
+class _FbAuth implements FirebaseAuth {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<(_Sync, BucketListViewModel)> _home(
+  WidgetTester tester,
+  List<BucketListItem> items,
+) async {
+  final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
+  final sync = _Sync()..notice = false;
+  final vm = BucketListViewModel(syncService: sync);
+  sync.controller.add(items);
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<UserProvider>(
+          create:
+              (_) => UserProvider(
+                firestore: FakeFirebaseFirestore(),
+                auth: _FbAuth(),
+              ),
+        ),
+        ChangeNotifierProvider<BucketListViewModel>.value(value: vm),
+        Provider<AdService>.value(
+          value: AdService(consent: _NoConsent(), initializeAds: () async {}),
+        ),
+      ],
+      child: const MaterialApp(home: Mainscreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (sync, vm);
+}
 
 Finder _shareButton() => find.widgetWithIcon(IconButton, Icons.share_outlined);
 
@@ -180,46 +219,56 @@ void main() {
     expect(fields.map((f) => f.maxLength), containsAll([200, 2000]));
   });
 
-  testWidgets('backup notice is non-dismissible and answers without waiting', (
-    tester,
-  ) async {
-    final sync = _Sync()..hold = Completer<void>(); // network never answers
-    final vm = BucketListViewModel(syncService: sync);
-    sync.controller.add([]); // ends the view model's initial load
-    late BuildContext ctx;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (c) {
-            ctx = c;
-            return const Scaffold();
-          },
+  testWidgets(
+    'backup notice sheet is non-dismissible and answers without waiting',
+    (tester) async {
+      final sync = _Sync()..hold = Completer<void>(); // network never answers
+      final vm = BucketListViewModel(syncService: sync);
+      sync.controller.add([]); // ends the view model's initial load
+      late BuildContext ctx;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              ctx = c;
+              return const Scaffold();
+            },
+          ),
         ),
-      ),
-    );
-    unawaited(showBackupNoticeDialog(ctx, vm));
-    await tester.pumpAndSettle();
-    expect(find.text('Back up your dreams?'), findsOneWidget);
-    expect(
-      find.text(
-        'Backed-up dreams can be restored on a new phone. Dreams kept on this '
-        'device only are lost if you lose the phone.',
-      ),
-      findsOneWidget,
-    );
+      );
+      unawaited(showBackupNoticeSheet(ctx, vm));
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your dreams?'), findsOneWidget);
+      expect(
+        find.text(
+          'Backed-up dreams can be restored on a new phone. Dreams kept on this '
+          'device only are lost if you lose the phone.',
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tapAt(const Offset(2, 2)); // barrier tap
-    await tester.pumpAndSettle();
-    expect(find.text('Back up your dreams?'), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2)); // barrier tap
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your dreams?'), findsOneWidget);
+      await tester.drag(
+        find.text('Back up your dreams?'),
+        const Offset(0, 500),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your dreams?'), findsOneWidget);
+      await tester.binding.handlePopRoute(); // system Back
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your dreams?'), findsOneWidget);
 
-    await tester.tap(find.text('Keep private ones on this device'));
-    await tester.pump();
-    expect(sync.acknowledged, [true]);
-    sync.hold!.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('Back up your dreams?'), findsNothing);
-    vm.dispose();
-  });
+      await tester.tap(find.text('Keep private ones on this device'));
+      await tester.pump();
+      expect(sync.acknowledged, [true]);
+      sync.hold!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your dreams?'), findsNothing);
+      vm.dispose();
+    },
+  );
 
   testWidgets('QR screen shows a sign-in prompt for anonymous users', (
     tester,
@@ -380,5 +429,128 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 600));
     vm.dispose();
+  });
+
+  testWidgets('Home with no dreams shows the empty horizon and the FAB', (
+    tester,
+  ) async {
+    final (_, vm) = await _home(tester, []);
+    expect(find.text('My dreams'), findsOneWidget);
+    expect(find.byType(BottomNavigationBar), findsNothing);
+    expect(find.text('Nothing on your horizon yet'), findsOneWidget);
+    expect(find.byTooltip('Profile'), findsOneWidget);
+    await tester.tap(find.byTooltip('Add a dream'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddBucketListScreen), findsOneWidget);
+    vm.dispose();
+  });
+
+  testWidgets('Home counts reached dreams and tells no results apart', (
+    tester,
+  ) async {
+    BucketListItem dream(String id, {bool complete = false}) => BucketListItem(
+      userId: 'acc',
+      id: id,
+      item: 'Dream $id',
+    ).withCompletion(complete);
+    final (_, vm) = await _home(tester, [
+      dream('1', complete: true),
+      dream('2'),
+      dream('3'),
+    ]);
+    expect(find.text('1 of 3 reached. 2 still ahead.'), findsOneWidget);
+    expect(find.text('Dream 2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No dreams match'), findsOneWidget);
+    expect(find.text('Nothing on your horizon yet'), findsNothing);
+    // The header counts every dream, not the search result.
+    expect(find.text('1 of 3 reached. 2 still ahead.'), findsOneWidget);
+
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dream 2'), findsOneWidget);
+    vm.dispose();
+  });
+
+  test('row subtitle: tag, then amount or reached date', () {
+    final open = BucketListItem(
+      userId: 'u',
+      id: 'a',
+      item: 'A',
+      tags: ['travel'],
+      price: 1200,
+      unit: 'USD',
+    );
+    expect(dreamSubtitle(open), startsWith('Travel · '));
+    expect(dreamSubtitle(open), contains('1,200'));
+    final legacyReached = BucketListItem(
+      userId: 'u',
+      id: 'b',
+      item: 'B',
+      complete: true,
+    );
+    expect(dreamSubtitle(legacyReached), 'Reached');
+    expect(
+      dreamSubtitle(BucketListItem(userId: 'u', id: 'c', item: 'C')),
+      isEmpty,
+    );
+  });
+
+  testWidgets('Back on Add asks before discarding a draft', (tester) async {
+    final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          Provider<AdService>.value(
+            value: AdService(consent: _NoConsent(), initializeAds: () async {}),
+          ),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder:
+                (c) => Scaffold(
+                  body: TextButton(
+                    onPressed:
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AddBucketListScreen(),
+                          ),
+                        ),
+                    child: const Text('open'),
+                  ),
+                ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // Nothing typed: Back leaves at once.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AddBucketListScreen), findsNothing);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Fly');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this dream?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddBucketListScreen), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddBucketListScreen), findsNothing);
   });
 }

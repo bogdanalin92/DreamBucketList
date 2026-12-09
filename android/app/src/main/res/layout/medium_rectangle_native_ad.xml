@@ -24,8 +24,7 @@
             android:paddingRight="4dp"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:textColor="#FFFFFF"
-            android:background="#1A73E8" />
+            android:textColor="#5A6085" />
 
         <com.google.android.gms.ads.nativead.MediaView
             android:id="@+id/ad_media"

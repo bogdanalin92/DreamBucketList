@@ -29,7 +29,6 @@ dependencies:
   google_mlkit_barcode_scanning: ^0.13.0
   permission_handler: ^11.0.1
   # Using an alternative modern navigation package
-  salomon_bottom_bar: ^3.3.2
   # AdMob Integration
   google_mobile_ads: ^9.2.0
   # Environment variables

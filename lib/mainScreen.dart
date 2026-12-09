@@ -1,70 +1,121 @@
 import 'package:bucketlist/constants/tag_constants.dart';
-import 'package:bucketlist/widgets/cached_icon.dart';
 import 'package:bucketlist/widgets/loading_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:salomon_bottom_bar/salomon_bottom_bar.dart';
 import '../addBucket.dart';
 import '../viewItem.dart';
 import 'models/bucket_list_item.dart';
+import 'models/user_model.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'screens/profile_screen.dart';
 import 'screens/shared_bucket_list_screen.dart';
 import 'providers/auth_provider.dart';
+import 'providers/user_provider.dart';
 import 'services/ad_service.dart';
+import 'utils/theme.dart';
 import 'widgets/backup_notice_dialog.dart';
+import 'widgets/dream_actions_sheet.dart';
+import 'widgets/dream_horizon.dart';
 import 'widgets/local_only_badge.dart';
 import 'widgets/native_ad_item_widget.dart';
+import 'widgets/profile_avatar_button.dart';
 import 'constants/dream_placeholders.dart';
 import 'constants/units.dart';
 import 'services/preferences_service.dart';
-import 'widgets/universal_image.dart'; // Import the UniversalImage widget
+import 'widgets/universal_image.dart';
 
+/// Bottom padding of the Home list: room for the FAB plus the system
+/// navigation bar inset (edge-to-edge).
+EdgeInsets homeListPadding(BuildContext context) =>
+    EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom);
+
+/// "Travel · $1,200.00" or "Travel · reached in May": first tag, then the
+/// reached date for reached dreams or the amount for open ones.
+String dreamSubtitle(BucketListItem item) {
+  final s = [
+    if (item.tags.isNotEmpty) TagConstants.getTagName(item.tags.first),
+    if (item.complete)
+      formatReachedDate(item.completedAt)
+    else if (item.price != null)
+      formatAmount(
+        item.price!,
+        item.unit ?? PreferencesService.defaultCurrency,
+      ),
+  ].join(' · ');
+  return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+}
+
+/// Home: the single root screen (Penpot 01/02/03).
 class Mainscreen extends StatefulWidget {
   const Mainscreen({super.key});
 
   @override
-  State<Mainscreen> createState() => MainscreenState();
+  State<Mainscreen> createState() => _MainscreenState();
 }
 
-class MainscreenState extends State<Mainscreen>
-    with AutomaticKeepAliveClientMixin {
-  int currentIndex = 0;
+class _MainscreenState extends State<Mainscreen> {
   final ScrollController _scrollController = ScrollController();
-  static const cardBorderRadius = BorderRadius.all(Radius.circular(16));
-  static const containerBorderRadius = BorderRadius.all(Radius.circular(12));
-
-  final List<Widget> _cachedPages = List.generate(3, (_) => Container());
-
-  String _searchQuery = '';
-  final Set<String> _selectedFilterTags = {};
   final TextEditingController _searchController = TextEditingController();
+  bool _searchOpen = false;
+  final Set<String> _selectedFilterTags = {};
   final Set<String> _selectedIds = {}; // multi-select "Back up selected"
   bool _backupNoticeChecked = false; // at most once per app session
 
-  @override
-  bool get wantKeepAlive => true; // Keep state alive when switching tabs
+  bool get _filtering =>
+      _searchController.text.isNotEmpty || _selectedFilterTags.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-
-    // Call applyFilters with empty values after initial build
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final viewModel = Provider.of<BucketListViewModel>(
-        context,
-        listen: false,
-      );
-      _applyFilters(viewModel);
+      final viewModel = context.read<BucketListViewModel>();
+      _applyFilters();
       _maybeShowBackupNotice(viewModel);
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _maybeShowBackupNotice(BucketListViewModel viewModel) async {
     if (_backupNoticeChecked) return;
     _backupNoticeChecked = true;
     if (!await viewModel.isBackupNoticeDue() || !mounted) return;
-    await showBackupNoticeDialog(context, viewModel);
+    await showBackupNoticeSheet(context, viewModel);
+  }
+
+  void _applyFilters() => context.read<BucketListViewModel>().applyFilters(
+    _searchController.text,
+    _selectedFilterTags.toList(),
+  );
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(_selectedFilterTags.clear);
+    _applyFilters();
+  }
+
+  void _toggleSearch() {
+    if (_searchOpen && _searchController.text.isNotEmpty) {
+      _searchController.clear();
+      _applyFilters();
+    }
+    setState(() => _searchOpen = !_searchOpen);
+  }
+
+  void _toggleTag(String? tagId) {
+    setState(() {
+      if (tagId == null) {
+        _selectedFilterTags.clear();
+      } else if (!_selectedFilterTags.remove(tagId)) {
+        _selectedFilterTags.add(tagId);
+      }
+    });
+    _applyFilters();
   }
 
   Future<void> _backUp(List<BucketListItem> items) async {
@@ -83,298 +134,187 @@ class MainscreenState extends State<Mainscreen>
     );
   }
 
+  Future<void> _toggleShare(BucketListItem item) async {
+    final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      // Sharing needs a backed-up dream, as in the editor.
+      final base =
+          item.localOnly ? await viewModel.setDeviceOnly(item, false) : item;
+      await viewModel.updateBucketListItem(
+        base.copyWith(shareable: !item.shareable),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            item.shareable
+                ? 'This dream is no longer shared.'
+                : item.localOnly
+                ? 'This dream is now backed up so others can see it.'
+                : 'Friends with your share code can see this dream.',
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not change sharing. Try again later.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onMore(BucketListItem item, bool hasAccount) async {
+    final action = await showDreamActionsSheet(
+      context,
+      item,
+      hasAccount: hasAccount,
+    );
+    if (action == null || !mounted) return;
+    final viewModel = context.read<BucketListViewModel>();
+    switch (action) {
+      case DreamAction.toggleReached:
+        await viewModel.toggleItemComplete(item);
+      case DreamAction.backUp:
+        await _backUp([item]);
+      case DreamAction.share:
+        await _toggleShare(item);
+      case DreamAction.edit:
+        _openDetail(item, edit: true);
+      case DreamAction.delete:
+        if (await confirmDeleteDream(context)) {
+          await viewModel.deleteBucketListItem(item.id);
+        }
+    }
+  }
+
   void _toggleSelected(BucketListItem item) {
     setState(() {
       if (!_selectedIds.remove(item.id)) _selectedIds.add(item.id);
     });
   }
 
+  void _push(Widget page) {
+    FocusScope.of(context).unfocus();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _openAdd() => _push(const AddBucketListScreen());
+
+  void _openDetail(BucketListItem item, {bool edit = false}) =>
+      _push(ViewItemBucket(bucketlistitem: item, startInEditMode: edit));
+
   @override
-  void dispose() {
-    _searchController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  Widget _getPage(int index) {
-    // Don't cache the home page (index 0) so it rebuilds with theme changes
-    if (index == 0) {
-      return _buildHomeContent();
-    }
-
-    if (_cachedPages[index] is Container) {
-      Widget page;
-      switch (index) {
-        case 1:
-          page = const AddBucketListScreen();
-          break;
-        case 2:
-          page = const ProfileScreen();
-          break;
-        default:
-          page = Container();
-      }
-      _cachedPages[index] = page;
-    }
-    return _cachedPages[index];
-  }
-
-  Widget _buildHomeContent() {
-    final theme = Theme.of(context);
-    final brightness = theme.brightness;
-
-    return Stack(
-      children: [
-        Container(
-          key: ValueKey(brightness), // Force rebuild when brightness changes
-          decoration: BoxDecoration(
-            borderRadius: containerBorderRadius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors:
-                  brightness == Brightness.dark
-                      ? [
-                        theme.colorScheme.surfaceContainer,
-                        theme.colorScheme.surface,
-                      ]
-                      : [
-                        theme.colorScheme.surfaceContainer,
-                        theme.colorScheme.surface,
-                      ],
-            ),
-          ),
-        ),
-        SafeArea(
-          child: Column(
-            children: [
-              _buildAppBar(),
-              _buildViewFilterBar(),
-              Expanded(
-                child: Consumer<BucketListViewModel>(
-                  builder: (context, viewModel, child) {
-                    return RefreshIndicator(
-                      color: theme.colorScheme.primary,
-                      onRefresh: () => viewModel.fetchBucketList(),
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: context.read<AdService>().adsEnabled,
-                        builder:
-                            (_, adsOn, __) =>
-                                _buildBucketListView(viewModel, adsOn),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBucketListView(BucketListViewModel viewModel, bool adsOn) {
-    if (viewModel.isLoading && viewModel.items.isEmpty) {
-      // Only show loading indicator if we don't have any items yet
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (viewModel.hasError) {
-      return Center(child: Text('Error: ${viewModel.errorMessage}'));
-    }
-
-    if (viewModel.items.isEmpty) {
-      return const Center(
-        child: Text('No dreams added yet. Add your first dream!'),
-      );
-    }
-
-    // Calculate the total count with ads
-    final adService = Provider.of<AdService>(context, listen: false);
-    final itemsWithAds = <dynamic>[];
-
-    // Prepare the list with ads
-    for (int i = 0; i < viewModel.items.length; i++) {
-      itemsWithAds.add(viewModel.items[i]);
-
-      // Insert an ad after every few items
-      if (adsOn && adService.shouldShowAdAtPosition(i)) {
-        itemsWithAds.add('ad'); // Placeholder for ad
-      }
-    }
-
-    // Using ListView.builder with better performance optimizations
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.all(8),
-      itemCount: itemsWithAds.length,
-      // Add cacheExtent to pre-render more items
-      cacheExtent: 200,
-      // Add findChildIndexCallback for more efficient item finding
-      findChildIndexCallback: (Key key) {
-        if (key is! ValueKey<String>) return null;
-
-        final ValueKey<String> valueKey = key;
-        final index = viewModel.items.indexWhere(
-          (item) => item.id == valueKey.value,
-        );
-        return index >= 0 ? index : null;
+  Widget build(BuildContext context) {
+    final hasAccount =
+        !context.select<AuthProvider, bool>((a) => a.isAnonymous);
+    return PopScope(
+      // Back ends a multi-select first; otherwise Home closes the app.
+      canPop: _selectedIds.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selectedIds.clear);
       },
-      itemBuilder: (context, index) {
-        final item = itemsWithAds[index];
-
-        // Check if it's an ad placeholder
-        if (item == 'ad') {
-          return const NativeAdItemWidget();
-        }
-
-        // Otherwise build the normal item
-        return _buildBucketListItem(item);
-      },
-    );
-  }
-
-  Widget _buildBucketListItem(BucketListItem item) {
-    final theme = Theme.of(context);
-    final canBackUp = !Provider.of<AuthProvider>(context).isAnonymous;
-    final selected = _selectedIds.contains(item.id);
-
-    // Use RepaintBoundary to isolate painting operations
-    return RepaintBoundary(
-      child: Card(
-        key: ValueKey(item.id),
-        elevation: 2,
-        color: selected ? theme.colorScheme.primaryContainer : null,
-        margin: const EdgeInsets.only(bottom: 16),
-        shape: RoundedRectangleBorder(borderRadius: cardBorderRadius),
-        child: InkWell(
-          borderRadius: cardBorderRadius,
-          onTap:
-              _selectedIds.isNotEmpty
-                  ? (item.localOnly ? () => _toggleSelected(item) : null)
-                  : () => _onItemTap(item),
-          onLongPress:
-              canBackUp && item.localOnly && !item.isDeleted
-                  ? () => _toggleSelected(item)
-                  : null,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                _buildItemImage(item),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.item,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      if (item.localOnly) ...[
-                        const SizedBox(height: 4),
-                        const LocalOnlyBadge(),
-                      ],
-                      if (item.price != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          formatAmount(
-                            item.price!,
-                            item.unit ?? PreferencesService.defaultCurrency,
-                          ),
-                          style: TextStyle(
-                            color: Color.alphaBlend(
-                              Color.alphaBlend(
-                                Colors.grey.withAlpha(77),
-                                theme.colorScheme.onSurface,
-                              ),
-                              theme.colorScheme.onSurface,
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: LoadingOverlay(
+          isLoading: context.select<BucketListViewModel, bool>(
+            (vm) => vm.isLoading,
+          ),
+          message: 'Loading your dreams...',
+          child: Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  _selectedIds.isEmpty
+                      ? _buildTopBar(context)
+                      : _buildSelectionBar(context),
+                  if (_searchOpen) _buildSearchField(),
+                  Expanded(
+                    child: Consumer<BucketListViewModel>(
+                      builder:
+                          (context, viewModel, _) => RefreshIndicator(
+                            onRefresh: viewModel.fetchBucketList,
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable:
+                                  context.read<AdService>().adsEnabled,
+                              builder:
+                                  (_, adsOn, __) =>
+                                      _buildList(viewModel, adsOn, hasAccount),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (item.localOnly && canBackUp)
-                  IconButton(
-                    icon: const Icon(Icons.cloud_upload_outlined),
-                    tooltip: 'Back up',
-                    onPressed: () => _backUp([item]),
-                  )
-                else if (!item.localOnly) ...[
-                  // Backed up: filled once the cloud has the latest version
-                  CachedIcon(
-                    icon:
-                        item.isSyncedWithFirebase
-                            ? Icons.cloud_done
-                            : Icons.cloud_upload,
-                    size: 20,
-                    color:
-                        item.isSyncedWithFirebase
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.primary.withAlpha(55),
+                    ),
                   ),
                 ],
-                const SizedBox(width: 12),
-                CachedIcon(
-                  icon:
-                      item.complete
-                          ? Icons.check_circle
-                          : Icons.check_circle_outline,
-                  color:
-                      item.complete
-                          ? theme.colorScheme.primary
-                          : Color.alphaBlend(
-                            Colors.grey.withAlpha(55),
-                            theme.colorScheme.onSurface,
-                          ),
-                  size: 20,
-                ),
-              ],
+              ),
             ),
+            floatingActionButton:
+                _selectedIds.isEmpty
+                    ? FloatingActionButton(
+                      tooltip: 'Add a dream',
+                      onPressed: _openAdd,
+                      child: const Icon(Icons.add),
+                    )
+                    : null,
           ),
         ),
       ),
     );
   }
 
-  // Extract image widget to a separate method for better readability and optimization
-  Widget _buildItemImage(BucketListItem item) {
-    final fill = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return ClipRRect(
-      borderRadius: const BorderRadius.all(Radius.circular(8)),
-      // Wrap image in fixed size container to prevent layout shifts
-      child: SizedBox(
-        width: 60,
-        height: 60,
-        child: Hero(
-          tag: 'image_${item.id}',
-          child: UniversalImage(
-            imagePath: dreamImageOf(item),
-            width: 60,
-            height: 60,
-            fit: BoxFit.cover,
-            placeholder: ColoredBox(color: fill),
-            errorWidget: ColoredBox(
-              color: fill,
-              child: const Icon(Icons.error),
+  Widget _buildTopBar(BuildContext context) {
+    final user = context.select<UserProvider, UserModel?>((u) => u.userModel);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'My dreams',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
-        ),
+          IconButton(
+            tooltip: _searchOpen ? 'Close search' : 'Search',
+            icon: Icon(_searchOpen ? Icons.close : Icons.search),
+            onPressed: _toggleSearch,
+          ),
+          IconButton(
+            tooltip: 'Sharing',
+            icon: const Icon(Icons.people_outline),
+            onPressed: () => _push(const SharedBucketListScreen()),
+          ),
+          ProfileAvatarButton(
+            user: user,
+            onPressed: () => _push(const ProfileScreen()),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _buildSearchField() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+    child: TextField(
+      controller: _searchController,
+      autofocus: true, // opened by a tap, so the keyboard is expected
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(
+        hintText: 'Search your dreams',
+        prefixIcon: Icon(Icons.search),
+      ),
+      // Filtering notifies the list; no setState, so a keystroke rebuilds
+      // only the list and never the horizon header.
+      onChanged: (_) => _applyFilters(),
+    ),
+  );
 
   Widget _buildSelectionBar(BuildContext context) {
-    final theme = Theme.of(context);
     final items =
         context
             .read<BucketListViewModel>()
@@ -394,7 +334,7 @@ class MainscreenState extends State<Mainscreen>
             child: Text(
               '${items.length} selected',
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           TextButton.icon(
@@ -407,415 +347,339 @@ class MainscreenState extends State<Mainscreen>
     );
   }
 
-  Widget _buildAppBar() {
-    if (_selectedIds.isNotEmpty) return _buildSelectionBar(context);
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Text(
-            "My Bucket List",
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSurface,
+  Widget _buildList(
+    BucketListViewModel viewModel,
+    bool adsOn,
+    bool hasAccount,
+  ) {
+    if (viewModel.isLoading && viewModel.allItems.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (viewModel.hasError) {
+      return _Message(
+        title: 'Could not load your dreams',
+        body: viewModel.errorMessage,
+        action: 'Try again',
+        onAction: viewModel.fetchBucketList,
+      );
+    }
+
+    final items = viewModel.items;
+    final adService = context.read<AdService>();
+    final entries = <Object>[];
+    for (var i = 0; i < items.length; i++) {
+      entries.add(items[i]);
+      if (adsOn && adService.shouldShowAdAtPosition(i)) entries.add(_ad);
+    }
+    // Row keys map to their index in [entries], ads included.
+    final indexById = <String, int>{
+      for (var i = 0; i < entries.length; i++)
+        if (entries[i] case final BucketListItem item) item.id: i,
+    };
+
+    return CustomScrollView(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        const SliverToBoxAdapter(child: _HorizonHeader()),
+        if (viewModel.allItems.isNotEmpty)
+          SliverToBoxAdapter(child: _buildTagPills()),
+        if (items.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child:
+                _filtering
+                    ? _Message(
+                      title: 'No dreams match',
+                      body: 'Try another word or tag.',
+                      action: 'Clear filters',
+                      onAction: _clearFilters,
+                    )
+                    : _Message(
+                      title: 'Nothing on your horizon yet',
+                      body:
+                          'Add a dream. When you reach it, it rises above '
+                          'the line.',
+                      action: 'Add your first dream',
+                      onAction: _openAdd,
+                    ),
+          )
+        else
+          SliverPadding(
+            padding: homeListPadding(context),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final entry = entries[index];
+                  if (entry is! BucketListItem) {
+                    return const NativeAdItemWidget();
+                  }
+                  return _buildRow(entry, hasAccount);
+                },
+                childCount: entries.length,
+                findChildIndexCallback:
+                    (key) =>
+                        key is ValueKey<String> ? indexById[key.value] : null,
+              ),
             ),
           ),
-          const Spacer(),
-          // Breadcrumb menu replacing individual buttons
-          PopupMenuButton<String>(
-            onSelected: (String value) {
-              switch (value) {
-                case 'shared':
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SharedBucketListScreen(),
-                    ),
-                  );
-                  break;
-                case 'about':
-                  showAboutApp();
-                  break;
-              }
-            },
-            itemBuilder:
-                (BuildContext context) => [
-                  PopupMenuItem<String>(
-                    value: 'shared',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.share_outlined,
-                          color: theme.colorScheme.onSurface,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'View Shared Items',
-                          style: TextStyle(color: theme.colorScheme.onSurface),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'about',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: theme.colorScheme.onSurface,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'About',
-                          style: TextStyle(color: theme.colorScheme.onSurface),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-            icon: Icon(Icons.more_vert, color: theme.colorScheme.onSurface),
-            tooltip: 'More options',
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 8,
-            offset: const Offset(0, 40),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void showAboutApp() {
-    final theme = Theme.of(context);
-
-    showDialog(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(Icons.beach_access, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  "About Bucket List",
-                  style: TextStyle(color: theme.colorScheme.onSurface),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Version 1.0",
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Color.alphaBlend(
-                      Colors.grey.withOpacity(0.4),
-                      theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  "Features:",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _buildFeatureItem("Add your dream items"),
-                _buildFeatureItem("Track completion status"),
-                _buildFeatureItem("Set price goals"),
-                _buildFeatureItem("Add beautiful images"),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text("Close"),
-              ),
-            ],
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-    );
-  }
-
-  Widget _buildFeatureItem(String text) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(Icons.check_circle, size: 16, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
-          Text(text, style: TextStyle(color: theme.colorScheme.onSurface)),
-        ],
-      ),
-    );
-  }
-
-  void _onItemTap(BucketListItem item) {
-    // Hide keyboard before navigating to details
-    FocusScope.of(context).unfocus();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ViewItemBucket(bucketlistitem: item),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context); // Required for AutomaticKeepAliveClientMixin
-
-    return GestureDetector(
-      // Hide keyboard when tapping outside of any input field
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: LoadingOverlay(
-        isLoading: context.watch<BucketListViewModel>().isLoading,
-        message: 'Loading your dreams...',
-        child: Scaffold(
-          body: _getPage(currentIndex), // Get the appropriate page
-          bottomNavigationBar: SalomonBottomBar(
-            currentIndex: currentIndex,
-            onTap: (position) {
-              // Hide keyboard when switching tabs
-              FocusScope.of(context).unfocus();
-              setState(() => currentIndex = position);
-            },
-            items: [
-              SalomonBottomBarItem(
-                icon: const Icon(Icons.list_alt),
-                title: const Text("Dreams"),
-                selectedColor: Theme.of(context).colorScheme.primary,
-              ),
-              SalomonBottomBarItem(
-                icon: const Icon(Icons.add_circle),
-                title: const Text("Add Dream"),
-                selectedColor: Theme.of(context).colorScheme.primary,
-              ),
-              SalomonBottomBarItem(
-                icon: const Icon(Icons.person),
-                title: const Text("Profile"),
-                selectedColor: Theme.of(context).colorScheme.primary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  _buildViewFilterBar() {
-    final theme = Theme.of(context);
-    final viewModel = Provider.of<BucketListViewModel>(context, listen: false);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Search input field
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Search your dreams...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon:
-                  _searchQuery.isNotEmpty
-                      ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _applyFilters(viewModel);
-                          });
-                        },
-                      )
-                      : null,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: theme.colorScheme.outline.withOpacity(0.5),
-                ),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: theme.colorScheme.outline.withOpacity(0.5),
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: theme.colorScheme.primary),
-              ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 12.0),
-              filled: true,
-              fillColor: theme.colorScheme.surface,
-            ),
-            onChanged: (value) {
-              setState(() {
-                _searchQuery = value;
-                _applyFilters(viewModel);
-              });
-            },
-          ),
-        ),
-
-        // Tag filter section with horizontal scrolling
-        Padding(
-          padding: const EdgeInsets.only(left: 16.0, bottom: 8.0),
-          child: Consumer<BucketListViewModel>(
-            builder: (context, viewModel, _) {
-              return Row(
-                children: [
-                  Text(
-                    'Filter by: ',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-
-                  // Show Clear All button when ANY filter exists (search or tags)
-                  if (_searchQuery.isNotEmpty || _selectedFilterTags.isNotEmpty)
-                    TextButton.icon(
-                      icon: const Icon(Icons.clear_all, size: 16),
-                      label: const Text('Clear All Filters'),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: theme.colorScheme.error,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _searchController.clear();
-                          _searchQuery = '';
-                          _selectedFilterTags.clear();
-                          // Use the new clearFilters method
-                          viewModel.clearFilters();
-                        });
-                      },
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-
-        // Tag filter section with horizontal scrolling
-        SizedBox(
-          height: 50,
-          child: Consumer<BucketListViewModel>(
-            builder: (context, viewModel, _) {
-              return ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                children:
-                    TagConstants.allTagIds.map((tagId) {
-                      final isSelected = _selectedFilterTags.contains(tagId);
-                      final tagName = TagConstants.getTagName(tagId);
-                      final tagColor = TagConstants.getTagColor(tagId);
-
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8.0),
-                        child: FilterChip(
-                          key: ValueKey('tag_${tagId}_${isSelected}'),
-                          label: Text(tagName),
-                          selected: isSelected,
-                          selectedColor: tagColor,
-                          backgroundColor: tagColor.withOpacity(0.1),
-                          side: BorderSide.none, // Remove the white border
-                          labelStyle: TextStyle(
-                            color:
-                                isSelected
-                                    ? Colors.white
-                                    : theme.colorScheme.onSurface,
-                          ),
-                          onSelected: (selected) {
-                            setState(() {
-                              if (selected) {
-                                _selectedFilterTags.add(tagId);
-                              } else {
-                                _selectedFilterTags.remove(tagId);
-                              }
-                              _applyFilters(viewModel);
-                            });
-                          },
-                          showCheckmark:
-                              false, // Remove the check mark when selected
-                          elevation: isSelected ? 2 : 0,
-                        ),
-                      );
-                    }).toList(),
-              );
-            },
-          ),
-        ),
-
-        // Active filter indicators
-        Consumer<BucketListViewModel>(
-          builder: (context, viewModel, _) {
-            if (_searchQuery.isNotEmpty || _selectedFilterTags.isNotEmpty) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0,
-                  vertical: 8.0,
-                ),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: [
-                    if (_searchQuery.isNotEmpty)
-                      Chip(
-                        label: Text('Search: $_searchQuery'),
-                        onDeleted: () {
-                          _searchController.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _applyFilters(viewModel);
-                          });
-                        },
-                        backgroundColor: theme.colorScheme.surface,
-                      ),
-                    ..._selectedFilterTags.map((tagId) {
-                      return Chip(
-                        label: Text(TagConstants.getTagName(tagId)),
-                        onDeleted: () {
-                          setState(() {
-                            _selectedFilterTags.remove(tagId);
-                            _applyFilters(viewModel);
-                          });
-                        },
-                        backgroundColor: TagConstants.getTagColor(
-                          tagId,
-                        ).withOpacity(0.2),
-                      );
-                    }),
-                  ],
-                ),
-              );
-            }
-            return const SizedBox.shrink(); // Return empty widget when no filters
-          },
-        ),
       ],
     );
   }
 
-  void _applyFilters(BucketListViewModel viewModel) {
-    viewModel.applyFilters(_searchQuery, _selectedFilterTags.toList());
+  static const _ad = Object();
+
+  Widget _buildTagPills() {
+    final p = DreamPalette.of(context);
+    Widget pill(String label, bool selected, String? tagId) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => _toggleTag(tagId),
+        shape: const StadiumBorder(),
+        side: BorderSide(color: selected ? p.ink : p.mist),
+        color: WidgetStatePropertyAll(selected ? p.ink : Colors.transparent),
+        labelStyle: TextStyle(
+          color: selected ? p.canvas : p.ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    return SizedBox(
+      height: 56,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        children: [
+          pill('All', _selectedFilterTags.isEmpty, null),
+          for (final id in TagConstants.allTagIds)
+            pill(
+              TagConstants.getTagName(id),
+              _selectedFilterTags.contains(id),
+              id,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRow(BucketListItem item, bool hasAccount) {
+    final selecting = _selectedIds.isNotEmpty;
+    return _DreamRow(
+      key: ValueKey(item.id),
+      item: item,
+      selected: _selectedIds.contains(item.id),
+      onTap:
+          selecting
+              ? (item.localOnly ? () => _toggleSelected(item) : null)
+              : () => _openDetail(item),
+      onLongPress:
+          hasAccount && item.localOnly && !item.isDeleted
+              ? () => _toggleSelected(item)
+              : null,
+      onMore: selecting ? null : () => _onMore(item, hasAccount),
+    );
+  }
+}
+
+/// The horizon and its count. It watches only the full list, so search
+/// keystrokes and tag taps do not rebuild it.
+class _HorizonHeader extends StatelessWidget {
+  const _HorizonHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final all = context.select<BucketListViewModel, List<BucketListItem>>(
+      (vm) => vm.allItems,
+    );
+    final reached = all.where((i) => i.complete).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DreamHorizon(items: all),
+        if (all.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+            child: Text(
+              '$reached of ${all.length} reached. '
+              '${all.length - reached} still ahead.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: DreamPalette.of(context).mutedInk,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DreamRow extends StatelessWidget {
+  const _DreamRow({
+    super.key,
+    required this.item,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onMore,
+  });
+
+  final BucketListItem item;
+  final bool selected;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = DreamPalette.of(context);
+    final subtitle = dreamSubtitle(item);
+    return RepaintBoundary(
+      child: Material(
+        color: selected ? theme.colorScheme.primaryContainer : p.canvas,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: p.mist)),
+            ),
+            child: Row(
+              children: [
+                _thumbnail(p),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.item,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: p.mutedInk,
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      DreamStatusIndicator(
+                        item.localOnly
+                            ? DreamStatus.localOnly
+                            : item.shareable
+                            ? DreamStatus.shared
+                            : DreamStatus.backedUp,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'More actions',
+                  icon: const Icon(Icons.more_horiz),
+                  onPressed: onMore,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _thumbnail(DreamPalette p) => SizedBox(
+    width: 64,
+    height: 64,
+    child: Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+          child: Hero(
+            tag: 'image_${item.id}',
+            child: UniversalImage(
+              imagePath: dreamImageOf(item),
+              width: 64,
+              height: 64,
+              fit: BoxFit.cover,
+              placeholder: ColoredBox(color: p.mist),
+              errorWidget: ColoredBox(color: p.mist),
+            ),
+          ),
+        ),
+        if (item.complete)
+          // Reached: a Dawn dot, as above the horizon. The subtitle says it.
+          Positioned(
+            right: 2,
+            bottom: 2,
+            child: ExcludeSemantics(
+              child: CircleAvatar(
+                radius: 10,
+                backgroundColor: p.dawn,
+                child: Icon(
+                  Icons.check,
+                  size: 14,
+                  color: DreamPalette.light.ink,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Centered title, text and one button: empty, no-results and error states.
+class _Message extends StatelessWidget {
+  const _Message({
+    required this.title,
+    required this.body,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String title;
+  final String body;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: DreamPalette.of(context).mutedInk,
+            ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: onAction, child: Text(action)),
+        ],
+      ),
+    );
   }
 }

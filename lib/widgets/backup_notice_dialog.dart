@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 
 import '../viewmodels/bucket_list_view_model.dart';
 
-/// One-time, non-dismissible "Back up your dreams?" notice. Both buttons
-/// record the answer; neither waits for the network.
+/// One-time "Back up your dreams?" bottom sheet. It cannot be dismissed by a
+/// tap outside, a drag or Back. Both buttons record the answer; neither
+/// waits for the network.
 ///
 /// Used by: Mainscreen
-Future<void> showBackupNoticeDialog(
+Future<void> showBackupNoticeSheet(
   BuildContext context,
   BucketListViewModel viewModel,
 ) {
-  return showDialog<void>(
+  return showModalBottomSheet<void>(
     context: context,
-    barrierDismissible: false,
+    isDismissible: false,
+    enableDrag: false,
+    isScrollControlled: true,
     builder: (_) => _BackupNoticeDialog(viewModel: viewModel),
   );
 }
@@ -54,28 +57,41 @@ class _BackupNoticeDialogState extends State<_BackupNoticeDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return PopScope(
       canPop: false,
-      child: AlertDialog(
-        title: const Text('Back up your dreams?'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'Backed-up dreams can be restored on a new phone. Dreams kept on '
-            'this device only are lost if you lose the phone.',
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Back up your dreams?',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Backed-up dreams can be restored on a new phone. Dreams kept '
+                'on this device only are lost if you lose the phone.',
+                style: theme.textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _busy ? null : () => _answer(keepPrivate: false),
+                child: const Text('Back up all'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _answer(keepPrivate: true),
+                child: const Text('Keep private ones on this device'),
+              ),
+            ],
           ),
         ),
-        actionsOverflowDirection: VerticalDirection.down,
-        actionsOverflowButtonSpacing: 4,
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => _answer(keepPrivate: true),
-            child: const Text('Keep private ones on this device'),
-          ),
-          FilledButton(
-            onPressed: _busy ? null : () => _answer(keepPrivate: false),
-            child: const Text('Back up all'),
-          ),
-        ],
       ),
     );
   }

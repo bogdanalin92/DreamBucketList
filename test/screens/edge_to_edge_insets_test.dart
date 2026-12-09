@@ -1,3 +1,4 @@
+import 'package:bucketlist/mainScreen.dart';
 import 'package:bucketlist/screens/avatar_customization_screen.dart';
 import 'package:bucketlist/screens/profile_screen.dart';
 import 'package:bucketlist/screens/qr_code_screen.dart';
@@ -36,6 +37,7 @@ void main() {
     'profile': (profileScrollPadding, 16),
     'avatar customization': (avatarScrollPadding, 8),
     'shared list': (sharedListPadding, 8),
+    'home list': (homeListPadding, 88),
   };
   for (final e in cases.entries) {
     final (fn, base) = e.value;

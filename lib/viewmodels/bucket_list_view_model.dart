@@ -38,6 +38,10 @@ class BucketListViewModel extends BaseViewModel {
     _initialize();
   }
 
+  /// Every dream, ignoring search and tag filters. A new list on each change,
+  /// so `select` on it skips rebuilds while the user types a search.
+  List<BucketListItem> get allItems => _allItems;
+
   // Getters
   List<BucketListItem> get items =>
       _filteredItems.isNotEmpty || _searchActive || _tagFiltersActive

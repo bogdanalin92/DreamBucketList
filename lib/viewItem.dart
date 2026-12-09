@@ -19,7 +19,14 @@ import 'constants/tag_constants.dart'; // Import tag constants
 
 class ViewItemBucket extends StatefulWidget {
   final BucketListItem bucketlistitem;
-  const ViewItemBucket({super.key, required this.bucketlistitem});
+
+  /// Opens straight into the editor (Home's "Edit" action).
+  final bool startInEditMode;
+  const ViewItemBucket({
+    super.key,
+    required this.bucketlistitem,
+    this.startInEditMode = false,
+  });
 
   @override
   State<ViewItemBucket> createState() => _ViewItemBucketState();
@@ -36,7 +43,7 @@ class _ViewItemBucketState extends State<ViewItemBucket> {
   late bool isShareable; // Add shareable state
   late bool _deviceOnly; // account users only
   late List<String> _selectedTags; // For storing selected tags
-  bool _isEditMode = false;
+  late bool _isEditMode = widget.startInEditMode;
   bool _isUploadingImage = false;
   final _scrollController = ScrollController();
 

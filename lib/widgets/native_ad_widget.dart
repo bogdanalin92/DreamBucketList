@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/ad_service.dart';
+import '../utils/theme.dart';
 
 /// A widget to display native ads using platform-specific layouts
 class NativeAdWidget extends StatelessWidget {
@@ -10,39 +11,51 @@ class NativeAdWidget extends StatelessWidget {
   final double height;
   final Map<String, Object>? customOptions;
 
+  /// Space around the ad card; collapses with it when no ad loads.
+  final EdgeInsetsGeometry margin;
+
   const NativeAdWidget({
     Key? key,
     required this.factoryId,
     required this.height,
     this.customOptions,
+    this.margin = EdgeInsets.zero,
   }) : super(key: key);
 
-  /// Theme colours for the native ad factory (ARGB ints), merged with [extra].
+  /// Horizon ad-card colours for the native ad factory (ARGB ints), merged
+  /// with [extra].
   static Map<String, Object> themeOptions(
-    ColorScheme scheme, [
+    ThemeData theme, [
     Map<String, Object>? extra,
-  ]) => {
-    ...?extra,
-    'isDark': scheme.brightness == Brightness.dark,
-    'background': scheme.surface.toARGB32(),
-    'onBackground': scheme.onSurface.toARGB32(),
-    'accent': scheme.primary.toARGB32(),
-    'onAccent': scheme.onPrimary.toARGB32(),
-  };
+  ]) {
+    final p =
+        theme.extension<DreamPalette>() ??
+        (theme.brightness == Brightness.dark
+            ? DreamPalette.dark
+            : DreamPalette.light);
+    return {
+      ...?extra,
+      'isDark': theme.brightness == Brightness.dark,
+      'background': p.adCard.toARGB32(),
+      'onBackground': p.ink.toARGB32(),
+      'muted': p.mutedInk.toARGB32(),
+      'accent': p.lakeFill.toARGB32(),
+      'onAccent': Colors.white.toARGB32(),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<bool>(
       valueListenable: context.read<AdService>().adsEnabled,
       builder:
           (_, enabled, __) =>
               enabled
-                  // Platform view is created once; re-key so a theme change reloads it.
+                  // Colours are fixed when the ad loads. A theme change keeps
+                  // them until the next load instead of reloading every ad.
                   ? _NativeAdLoader(
-                    key: ValueKey(scheme.brightness),
                     widget: this,
-                    options: themeOptions(scheme, customOptions),
+                    options: themeOptions(Theme.of(context), customOptions),
                   )
                   : const SizedBox.shrink(),
     );
@@ -51,11 +64,7 @@ class NativeAdWidget extends StatelessWidget {
 
 /// Loads the ad; only built once consent has enabled ads.
 class _NativeAdLoader extends StatefulWidget {
-  const _NativeAdLoader({
-    super.key,
-    required this.widget,
-    required this.options,
-  });
+  const _NativeAdLoader({required this.widget, required this.options});
   final NativeAdWidget widget;
   final Map<String, Object> options;
 
@@ -158,7 +167,13 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
   @override
   Widget build(BuildContext context) {
     if (_isAdLoaded && _nativeAd != null) {
-      return SizedBox(height: _w.height, child: AdWidget(ad: _nativeAd!));
+      return Padding(
+        padding: _w.margin,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+          child: SizedBox(height: _w.height, child: AdWidget(ad: _nativeAd!)),
+        ),
+      );
     }
 
     // Show a placeholder with error message in debug mode
@@ -179,7 +194,8 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
       );
     }
 
-    // Return an empty container when ad is not loaded
-    return SizedBox(height: _w.height);
+    // No fill: collapse the slot instead of leaving an empty frame.
+    if (_errorMessage != null) return const SizedBox.shrink();
+    return Padding(padding: _w.margin, child: SizedBox(height: _w.height));
   }
 }

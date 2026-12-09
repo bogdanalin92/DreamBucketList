@@ -3,6 +3,7 @@ package com.hcmmedia.bucketlist
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
@@ -92,8 +93,9 @@ class NativeAdFactoryImpl(
         val fg = color("onBackground", if (isDark) Color.WHITE else Color.BLACK)
         val accent = color("accent", Color.parseColor("#1A73E8"))
         val onAccent = color("onAccent", Color.WHITE)
-        // Secondary text: onBackground at ~70% alpha keeps contrast on both themes.
-        val secondary = (fg and 0x00FFFFFF) or (0xB3 shl 24)
+        // Secondary text: the muted ink, else onBackground at ~70% alpha.
+        val secondary = color("muted", (fg and 0x00FFFFFF) or (0xB3 shl 24))
+        val density = root.resources.displayMetrics.density
 
         root.setBackgroundColor(bg)
         (root.headlineView as? TextView)?.setTextColor(fg)
@@ -103,9 +105,13 @@ class NativeAdFactoryImpl(
             backgroundTintList = ColorStateList.valueOf(accent)
             setTextColor(onAccent)
         }
+        // Subtle outlined "Ad" badge (Horizon ad card).
         root.findViewById<TextView>(R.id.ad_attribution)?.apply {
-            setBackgroundColor(accent)
-            setTextColor(onAccent)
+            background = GradientDrawable().apply {
+                setStroke((1 * density).toInt().coerceAtLeast(1), secondary)
+                cornerRadius = 6 * density
+            }
+            setTextColor(secondary)
         }
     }
 }
