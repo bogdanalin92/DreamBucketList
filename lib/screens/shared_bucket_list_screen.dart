@@ -395,7 +395,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
         Padding(
           padding: const EdgeInsets.all(16.0),
           child: Card(
-            color: Theme.of(context).colorScheme.surfaceTint,
             child: InkWell(
               onTap: () {
                 Navigator.of(context).push(
@@ -409,7 +408,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
                     Icon(
                       Icons.qr_code_2,
                       size: 48,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -422,10 +421,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
                               context,
                             ).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color:
-                                  Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
