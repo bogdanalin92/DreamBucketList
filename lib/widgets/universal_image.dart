@@ -44,10 +44,12 @@ class UniversalImage extends StatelessWidget {
   Widget build(BuildContext context) {
     // Decode at the displayed width only: setting both cache dimensions
     // squashes non-square images, and a fixed small size blurs wide ones.
-    final media = MediaQuery.of(context);
+    // Aspect lookups: a keyboard inset change must not rebuild every image.
     final shown =
-        (width != null && width!.isFinite) ? width! : media.size.width;
-    final decoded = (shown * media.devicePixelRatio).round();
+        (width != null && width!.isFinite)
+            ? width!
+            : MediaQuery.sizeOf(context).width;
+    final decoded = (shown * MediaQuery.devicePixelRatioOf(context)).round();
     // Flutter rejects a cache width of 0 (zero width, or before layout):
     // decode at full size instead.
     final cacheWidth = decoded > 0 ? decoded : null;

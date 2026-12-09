@@ -186,6 +186,9 @@ class AppTheme {
       fontFamily: fontFamily,
       textTheme: textTheme,
       scaffoldBackgroundColor: p.canvas,
+      // UserAvatar's default fill; unset, dark mode falls back to the
+      // surface colour and the avatar disappears into the background.
+      primaryColor: p.lakeFill,
       extensions: [p],
       appBarTheme: AppBarTheme(
         backgroundColor: p.canvas,

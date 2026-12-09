@@ -498,6 +498,55 @@ void main() {
       dreamSubtitle(BucketListItem(userId: 'u', id: 'c', item: 'C')),
       isEmpty,
     );
+    // An amount that cannot be shown leaves no dangling separator.
+    expect(
+      dreamSubtitle(
+        BucketListItem(
+          userId: 'u',
+          id: 'd',
+          item: 'D',
+          tags: ['travel'],
+          price: double.nan,
+          unit: 'days',
+        ),
+      ),
+      'Travel',
+    );
+  });
+
+  testWidgets('a selection ends when sync backs the dream up', (tester) async {
+    final local = BucketListItem(
+      userId: 'acc',
+      id: 'a',
+      item: 'Local dream',
+      localOnly: true,
+    );
+    final (sync, vm) = await _home(tester, [local]);
+    await tester.longPress(find.text('Local dream'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+
+    sync.controller.add([local.copyWith(localOnly: false)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Back up selected'), findsNothing);
+    expect(find.text('My dreams'), findsOneWidget);
+    // The reused row still shows the new state.
+    expect(find.text('Backed up'), findsOneWidget);
+    expect(find.text('On this device only'), findsNothing);
+    vm.dispose();
+  });
+
+  test('row keys find their row with an ad after the first dream', () {
+    final items = [
+      for (final id in ['a', 'b', 'c'])
+        BucketListItem(userId: 'u', id: id, item: id),
+    ];
+    final (entries, indexById) = homeEntries(items, (i) => i == 0);
+    expect(entries.length, 4);
+    expect(entries[1], same(homeAdMarker));
+    for (final item in items) {
+      expect(entries[indexById[item.id]!], same(item));
+    }
   });
 
   testWidgets('Back on Add asks before discarding a draft', (tester) async {

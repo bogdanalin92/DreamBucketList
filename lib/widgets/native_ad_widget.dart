@@ -110,6 +110,12 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
         listener: NativeAdListener(
           onAdLoaded: (ad) {
             debugPrint('Native ad loaded successfully: ${ad.adUnitId}');
+            if (!mounted) {
+              // Loaded after the slot left the screen.
+              ad.dispose();
+              _nativeAd = null;
+              return;
+            }
             setState(() {
               _isAdLoaded = true;
               _errorMessage = null;
@@ -121,6 +127,7 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
               'Native ad failed to load: ${error.message}. Code: ${error.code}',
             );
             ad.dispose();
+            _nativeAd = null; // so dispose() does not free it twice
 
             if (_retryAttempt < maxRetries) {
               _retryAttempt++;
@@ -178,16 +185,17 @@ class _NativeAdWidgetState extends State<_NativeAdLoader> {
 
     // Show a placeholder with error message in debug mode
     if (kDebugMode && _errorMessage != null) {
+      final scheme = Theme.of(context).colorScheme;
       return Container(
         height: _w.height,
-        color: Colors.grey[200],
+        color: scheme.errorContainer,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(8.0),
             child: Text(
               _errorMessage!,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.red[700]),
+              style: TextStyle(color: scheme.onErrorContainer),
             ),
           ),
         ),

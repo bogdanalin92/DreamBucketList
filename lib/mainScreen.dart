@@ -41,9 +41,27 @@ String dreamSubtitle(BucketListItem item) {
         item.price!,
         item.unit ?? PreferencesService.defaultCurrency,
       ),
-  ].join(' · ');
+  ].where((part) => part.isNotEmpty).join(' · ');
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
+
+/// Home rows with an ad marker after each position [adAfter] picks, and each
+/// dream's index among them (for `findChildIndexCallback`).
+(List<Object>, Map<String, int>) homeEntries(
+  List<BucketListItem> items,
+  bool Function(int position) adAfter,
+) {
+  final entries = <Object>[];
+  final indexById = <String, int>{};
+  for (var i = 0; i < items.length; i++) {
+    indexById[items[i].id] = entries.length;
+    entries.add(items[i]);
+    if (adAfter(i)) entries.add(homeAdMarker);
+  }
+  return (entries, indexById);
+}
+
+const homeAdMarker = Object();
 
 /// Home: the single root screen (Penpot 01/02/03).
 class Mainscreen extends StatefulWidget {
@@ -60,6 +78,12 @@ class _MainscreenState extends State<Mainscreen> {
   final Set<String> _selectedFilterTags = {};
   final Set<String> _selectedIds = {}; // multi-select "Back up selected"
   bool _backupNoticeChecked = false; // at most once per app session
+
+  // Rows kept across rebuilds: Flutter skips a widget it gets back unchanged,
+  // so a search keystroke does not rebuild rows whose dream did not change.
+  final _rows = <String, (BucketListItem, bool, bool, bool, Widget)>{};
+  List<BucketListItem>? _rowsFor;
+  Widget? _pills; // rebuilt only when the tag selection changes
 
   bool get _filtering =>
       _searchController.text.isNotEmpty || _selectedFilterTags.isNotEmpty;
@@ -94,6 +118,7 @@ class _MainscreenState extends State<Mainscreen> {
   );
 
   void _clearFilters() {
+    _pills = null;
     _searchController.clear();
     setState(_selectedFilterTags.clear);
     _applyFilters();
@@ -109,6 +134,7 @@ class _MainscreenState extends State<Mainscreen> {
 
   void _toggleTag(String? tagId) {
     setState(() {
+      _pills = null;
       if (tagId == null) {
         _selectedFilterTags.clear();
       } else if (!_selectedFilterTags.remove(tagId)) {
@@ -356,8 +382,9 @@ class _MainscreenState extends State<Mainscreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (viewModel.hasError) {
+      // Also set by a failed save, so the title must not say "load".
       return _Message(
-        title: 'Could not load your dreams',
+        title: 'Something went wrong',
         body: viewModel.errorMessage,
         action: 'Try again',
         onAction: viewModel.fetchBucketList,
@@ -365,17 +392,16 @@ class _MainscreenState extends State<Mainscreen> {
     }
 
     final items = viewModel.items;
-    final adService = context.read<AdService>();
-    final entries = <Object>[];
-    for (var i = 0; i < items.length; i++) {
-      entries.add(items[i]);
-      if (adsOn && adService.shouldShowAdAtPosition(i)) entries.add(_ad);
+    if (!identical(_rowsFor, viewModel.allItems)) {
+      _rowsFor = viewModel.allItems; // new dream objects: drop stale rows
+      _rows.clear();
     }
-    // Row keys map to their index in [entries], ads included.
-    final indexById = <String, int>{
-      for (var i = 0; i < entries.length; i++)
-        if (entries[i] case final BucketListItem item) item.id: i,
-    };
+    _dropStaleSelection(viewModel);
+    final adService = context.read<AdService>();
+    final (entries, indexById) = homeEntries(
+      items,
+      (i) => adsOn && adService.shouldShowAdAtPosition(i),
+    );
 
     return CustomScrollView(
       controller: _scrollController,
@@ -383,7 +409,13 @@ class _MainscreenState extends State<Mainscreen> {
       slivers: [
         const SliverToBoxAdapter(child: _HorizonHeader()),
         if (viewModel.allItems.isNotEmpty)
-          SliverToBoxAdapter(child: _buildTagPills()),
+          SliverToBoxAdapter(
+            child:
+                _pills ??= _TagPills(
+                  selected: {..._selectedFilterTags},
+                  onTap: _toggleTag,
+                ),
+          ),
         if (items.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -427,22 +459,73 @@ class _MainscreenState extends State<Mainscreen> {
     );
   }
 
-  static const _ad = Object();
+  /// A selected dream that sync backed up or removed can no longer be
+  /// selected; end the selection instead of showing "0 selected".
+  void _dropStaleSelection(BucketListViewModel viewModel) {
+    if (_selectedIds.isEmpty) return;
+    final selectable = {
+      for (final i in viewModel.allItems)
+        if (i.localOnly) i.id,
+    };
+    if (_selectedIds.every(selectable.contains)) return;
+    // Called during build: update the bar after this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _selectedIds.retainAll(selectable));
+    });
+  }
 
-  Widget _buildTagPills() {
+  Widget _buildRow(BucketListItem item, bool hasAccount) {
+    final selecting = _selectedIds.isNotEmpty;
+    final selected = _selectedIds.contains(item.id);
+    final cached = _rows[item.id];
+    if (cached != null &&
+        identical(cached.$1, item) &&
+        cached.$2 == selected &&
+        cached.$3 == selecting &&
+        cached.$4 == hasAccount) {
+      return cached.$5;
+    }
+    final row = _DreamRow(
+      key: ValueKey(item.id),
+      item: item,
+      selected: selected,
+      onTap:
+          selecting
+              ? (item.localOnly ? () => _toggleSelected(item) : null)
+              : () => _openDetail(item),
+      onLongPress:
+          hasAccount && item.localOnly && !item.isDeleted
+              ? () => _toggleSelected(item)
+              : null,
+      onMore: selecting ? null : () => _onMore(item, hasAccount),
+    );
+    _rows[item.id] = (item, selected, selecting, hasAccount, row);
+    return row;
+  }
+}
+
+/// "All" plus one pill per tag; [onTap] gets null for "All".
+class _TagPills extends StatelessWidget {
+  const _TagPills({required this.selected, required this.onTap});
+
+  final Set<String> selected;
+  final void Function(String? tagId) onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final p = DreamPalette.of(context);
-    Widget pill(String label, bool selected, String? tagId) => Padding(
+    Widget pill(String label, bool on, String? tagId) => Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         label: Text(label),
-        selected: selected,
+        selected: on,
         showCheckmark: false,
-        onSelected: (_) => _toggleTag(tagId),
+        onSelected: (_) => onTap(tagId),
         shape: const StadiumBorder(),
-        side: BorderSide(color: selected ? p.ink : p.mist),
-        color: WidgetStatePropertyAll(selected ? p.ink : Colors.transparent),
+        side: BorderSide(color: on ? p.ink : p.mist),
+        color: WidgetStatePropertyAll(on ? p.ink : Colors.transparent),
         labelStyle: TextStyle(
-          color: selected ? p.canvas : p.ink,
+          color: on ? p.canvas : p.ink,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -453,33 +536,11 @@ class _MainscreenState extends State<Mainscreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         children: [
-          pill('All', _selectedFilterTags.isEmpty, null),
+          pill('All', selected.isEmpty, null),
           for (final id in TagConstants.allTagIds)
-            pill(
-              TagConstants.getTagName(id),
-              _selectedFilterTags.contains(id),
-              id,
-            ),
+            pill(TagConstants.getTagName(id), selected.contains(id), id),
         ],
       ),
-    );
-  }
-
-  Widget _buildRow(BucketListItem item, bool hasAccount) {
-    final selecting = _selectedIds.isNotEmpty;
-    return _DreamRow(
-      key: ValueKey(item.id),
-      item: item,
-      selected: _selectedIds.contains(item.id),
-      onTap:
-          selecting
-              ? (item.localOnly ? () => _toggleSelected(item) : null)
-              : () => _openDetail(item),
-      onLongPress:
-          hasAccount && item.localOnly && !item.isDeleted
-              ? () => _toggleSelected(item)
-              : null,
-      onMore: selecting ? null : () => _onMore(item, hasAccount),
     );
   }
 }

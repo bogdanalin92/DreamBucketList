@@ -20,5 +20,12 @@ void main() {
       final fg = style.foregroundColor!.resolve(disabled)!;
       expect(contrast(fg, bg), greaterThanOrEqualTo(4.5));
     });
+
+    test('$name: the default avatar stands out from the page', () {
+      expect(
+        contrast(theme.primaryColor, theme.scaffoldBackgroundColor),
+        greaterThanOrEqualTo(1.5),
+      );
+    });
   }
 }

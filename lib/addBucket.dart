@@ -137,16 +137,14 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
         warnIfTooLarge:
             !context.read<AuthProvider>().isAnonymous && !_deviceOnly,
       );
-      if (imagePath != null) {
+      if (imagePath != null && mounted) {
         setState(() {
           _imageUrlController.text = imagePath;
         });
       }
     } finally {
-      // Reset uploading state
-      setState(() {
-        _isUploadingImage = false;
-      });
+      // The page can be closed while the picker is open.
+      if (mounted) setState(() => _isUploadingImage = false);
     }
   }
 
@@ -155,6 +153,9 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
       setState(() => _isSubmitting = true);
       // Hide keyboard
       FocusScope.of(context).unfocus();
+      // Read before leaving: the page is gone once it pops.
+      final messenger = ScaffoldMessenger.of(context);
+      final errorColor = Theme.of(context).colorScheme.error;
 
       try {
         // Get the userId - we know it will exist since we always have at least anonymous auth
@@ -197,9 +198,8 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
           ), // Ensure we create a new list from _selectedTags
         ).withCompletion(_isComplete);
 
-        // Read these before leaving: the page is gone once it pops.
         final viewModel = context.read<BucketListViewModel>();
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(
             content: Text('Adding dream...'),
             duration: Duration(seconds: 1),
@@ -208,15 +208,12 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
         Navigator.pop(context); // back to Home
         await viewModel.addBucketListItem(item);
       } catch (e) {
-        // If there's an error, show it to the user
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error adding dream: ${e.toString()}'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Error adding dream: ${e.toString()}'),
+            backgroundColor: errorColor,
+          ),
+        );
       } finally {
         if (mounted) {
           setState(() => _isSubmitting = false);
