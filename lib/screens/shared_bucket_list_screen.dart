@@ -458,7 +458,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
   }
 
   Widget _buildSearchTab() {
-    final theme = Theme.of(context);
 
     return Column(
       children: [
@@ -504,18 +503,14 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
                     icon: const Icon(Icons.search),
                     label: Text(
                       'Search Shared Dreams',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
-                        color: theme.colorScheme.onPrimary,
                       ),
                     ),
-                    style: ButtonStyle(
-                      padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                    style: const ButtonStyle(
+                      padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
                         EdgeInsets.symmetric(vertical: 16.0),
-                      ),
-                      backgroundColor: WidgetStatePropertyAll<Color>(
-                        theme.colorScheme.surfaceTint,
                       ),
                     ),
                   ),
@@ -538,7 +533,6 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen>
       appBar: AppBar(
         title: const Text('Shared Dreams'),
         backgroundColor: Theme.of(context).colorScheme.surface,
-        foregroundColor: Theme.of(context).colorScheme.surfaceTint,
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,

@@ -76,14 +76,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
         minimumSize: const Size.fromHeight(50),
-        backgroundColor:
-            isDark
-                ? Theme.of(context).colorScheme.error
-                : Theme.of(context).colorScheme.error,
-        foregroundColor:
-            isDark
-                ? Theme.of(context).colorScheme.surface
-                : Theme.of(context).colorScheme.surface,
+        backgroundColor: Theme.of(context).colorScheme.error,
+        foregroundColor: Theme.of(context).colorScheme.surface,
         elevation: isDark ? 8 : 4,
       ),
       onPressed: () async {
@@ -227,21 +221,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           width: double.infinity,
           child: SegmentedButton<ThemeMode>(
             segments: const [
-              ButtonSegment(
-                value: ThemeMode.system,
-                label: Text('System'),
-                icon: Icon(Icons.brightness_auto_outlined),
-              ),
-              ButtonSegment(
-                value: ThemeMode.light,
-                label: Text('Light'),
-                icon: Icon(Icons.light_mode_outlined),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                label: Text('Dark'),
-                icon: Icon(Icons.dark_mode_outlined),
-              ),
+              ButtonSegment(value: ThemeMode.system, label: Text('System')),
+              ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+              ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
             ],
             selected: {themeProvider.themeMode},
             showSelectedIcon: false,

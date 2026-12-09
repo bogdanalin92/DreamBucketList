@@ -170,7 +170,10 @@ class AppTheme {
       backgroundColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.disabled) ? p.mist : p.lakeFill,
       ),
-      foregroundColor: const WidgetStatePropertyAll(Colors.white),
+      // White on light Mist is ~1.9:1; ink keeps disabled labels readable.
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled) && !dark ? p.ink : Colors.white,
+      ),
       shape: const WidgetStatePropertyAll(buttonShape),
       minimumSize: const WidgetStatePropertyAll(minButton),
       textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
