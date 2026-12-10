@@ -97,20 +97,17 @@ class UniversalImage extends StatelessWidget {
   }
 
   /// Shared images stored in Firestore, cached on the device after first load.
-  Widget _buildCloudImage(int? cacheWidth) {
-    return FutureBuilder<File>(
-      future: CloudImageService().resolve(imagePath),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return errorWidget ?? const Icon(Icons.error);
-        }
-        if (!snapshot.hasData) {
-          return placeholder ?? const SizedBox.shrink();
-        }
-        return _buildFileImage(snapshot.data!.path, cacheWidth);
-      },
-    );
-  }
+  Widget _buildCloudImage(int? cacheWidth) => _CloudImage(
+    path: imagePath,
+    builder: (snapshot) {
+      if (snapshot.hasError) return errorWidget ?? const Icon(Icons.error);
+      if (!snapshot.hasData) {
+        // Keep the final size while resolving so nothing below jumps.
+        return SizedBox(width: width, height: height, child: placeholder);
+      }
+      return _buildFileImage(snapshot.data!.path, cacheWidth);
+    },
+  );
 
   Widget _buildNetworkImage(int? cacheWidth) {
     return CachedNetworkImage(
@@ -132,27 +129,48 @@ class UniversalImage extends StatelessWidget {
   }
 
   Widget _buildFileImage(String path, int? cacheWidth) {
-    return FutureBuilder<bool>(
-      // Check if file exists first to avoid exceptions
-      future: File(path).exists(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return placeholder ?? const SizedBox.shrink();
-        }
-        if (snapshot.data != true) {
-          return errorWidget ?? const Icon(Icons.error);
-        }
-        return Image.file(
-          File(path),
-          fit: fit,
-          width: width,
-          height: height,
-          scale: scale,
-          cacheWidth: cacheWidth,
-          errorBuilder: _onError,
-          frameBuilder: _fadeIn,
-        );
-      },
+    // No exists() round trip: a missing file reaches errorBuilder, and a
+    // rebuild (any setState above) neither re-checks the disk nor collapses
+    // the image to zero height, which made content below it jump.
+    return Image.file(
+      File(path),
+      fit: fit,
+      width: width,
+      height: height,
+      scale: scale,
+      cacheWidth: cacheWidth,
+      errorBuilder: _onError,
+      frameBuilder: _fadeIn,
     );
   }
+}
+
+/// Resolves a cloud image once per path; a parent rebuild reuses the future
+/// instead of starting over from the placeholder.
+class _CloudImage extends StatefulWidget {
+  const _CloudImage({required this.path, required this.builder});
+
+  final String path;
+  final Widget Function(AsyncSnapshot<File>) builder;
+
+  @override
+  State<_CloudImage> createState() => _CloudImageState();
+}
+
+class _CloudImageState extends State<_CloudImage> {
+  late Future<File> _file = CloudImageService().resolve(widget.path);
+
+  @override
+  void didUpdateWidget(_CloudImage old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) {
+      _file = CloudImageService().resolve(widget.path);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<File>(
+    future: _file,
+    builder: (_, snapshot) => widget.builder(snapshot),
+  );
 }

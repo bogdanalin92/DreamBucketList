@@ -1,8 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../models/bucket_list_item.dart';
 import '../utils/theme.dart';
 
-enum DreamStatus { shared, backedUp, localOnly }
+enum DreamStatus {
+  shared,
+  backedUp,
+  localOnly;
+
+  /// Where [item] lives, as Home rows and the detail screen show it.
+  static DreamStatus of(BucketListItem item) =>
+      item.localOnly
+          ? localOnly
+          : item.shareable
+          ? shared
+          : backedUp;
+}
 
 /// Small inline label for where a dream lives: shared, backed up, or kept on
 /// this device only.

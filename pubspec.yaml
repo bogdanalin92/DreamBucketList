@@ -34,7 +34,6 @@ dependencies:
   # Environment variables
   flutter_dotenv: ^5.1.0
   # FlutterFlow-style utilities and animations
-  flutter_animate: ^4.2.0
   auto_size_text: ^3.0.0
   font_awesome_flutter: ^10.6.0
   # SVG support for generated avatars

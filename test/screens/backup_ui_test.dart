@@ -12,8 +12,10 @@ import 'package:bucketlist/services/interfaces/auth_service_interface.dart';
 import 'package:bucketlist/services/interfaces/firebase_service_interface.dart';
 import 'package:bucketlist/services/sync_service.dart';
 import 'package:bucketlist/viewItem.dart';
+import 'package:bucketlist/utils/theme.dart';
 import 'package:bucketlist/viewmodels/bucket_list_view_model.dart';
 import 'package:bucketlist/widgets/backup_notice_dialog.dart';
+import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
@@ -147,8 +149,9 @@ class _FbAuth implements FirebaseAuth {
 
 Future<(_Sync, BucketListViewModel)> _home(
   WidgetTester tester,
-  List<BucketListItem> items,
-) async {
+  List<BucketListItem> items, {
+  ValueNotifier<ThemeMode>? themeMode,
+}) async {
   final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
   final sync = _Sync()..notice = false;
   final vm = BucketListViewModel(syncService: sync);
@@ -169,14 +172,31 @@ Future<(_Sync, BucketListViewModel)> _home(
           value: AdService(consent: _NoConsent(), initializeAds: () async {}),
         ),
       ],
-      child: const MaterialApp(home: Mainscreen()),
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: themeMode ?? ValueNotifier(ThemeMode.light),
+        builder:
+            (_, mode, __) => MaterialApp(
+              theme: AppTheme.lightTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: mode,
+              home: const Mainscreen(),
+            ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
   return (sync, vm);
 }
 
-Finder _shareButton() => find.widgetWithIcon(IconButton, Icons.share_outlined);
+Finder _shareSwitch() =>
+    find.widgetWithText(SwitchListTile, 'Share with friends');
+
+Future<void> _tapVisible(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.tap(f);
+  await tester.pump();
+}
 
 void main() {
   testWidgets('share is disabled for anonymous users, with a hint', (
@@ -185,8 +205,8 @@ void main() {
     final auth =
         (await tester.runAsync(() => _auth(_User('anon', isAnonymous: true))))!;
     await tester.pumpWidget(_addApp(auth));
-    await tester.pumpAndSettle(); // flutter_animate timers
-    expect(tester.widget<IconButton>(_shareButton()).onPressed, isNull);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(_shareSwitch()).onChanged, isNull);
     expect(find.text('Sign in with an account to share'), findsOneWidget);
     expect(find.text('Keep on this device only'), findsNothing);
   });
@@ -196,8 +216,8 @@ void main() {
   ) async {
     final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
     await tester.pumpWidget(_addApp(auth));
-    await tester.pumpAndSettle(); // flutter_animate timers
-    expect(tester.widget<IconButton>(_shareButton()).onPressed, isNotNull);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(_shareSwitch()).onChanged, isNotNull);
     expect(find.text('Sign in with an account to share'), findsNothing);
     final tile = find.widgetWithText(
       SwitchListTile,
@@ -214,7 +234,7 @@ void main() {
   testWidgets('title and details enforce the length limits', (tester) async {
     final auth = (await tester.runAsync(() => _auth(_User('acc'))))!;
     await tester.pumpWidget(_addApp(auth));
-    await tester.pumpAndSettle(); // flutter_animate timers
+    await tester.pumpAndSettle();
     final fields = tester.widgetList<TextField>(find.byType(TextField));
     expect(fields.map((f) => f.maxLength), containsAll([200, 2000]));
   });
@@ -326,7 +346,7 @@ void main() {
     await sync.controller.close();
   });
 
-  Future<(_Sync, BucketListViewModel)> openEdit(
+  Future<(_Sync, BucketListViewModel)> openDetail(
     WidgetTester tester,
     BucketListItem item,
   ) async {
@@ -366,13 +386,18 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.tap(find.text('Edit Dream'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
     return (sync, vm);
+  }
+
+  Future<(_Sync, BucketListViewModel)> openEdit(
+    WidgetTester tester,
+    BucketListItem item,
+  ) async {
+    final opened = await openDetail(tester, item);
+    await _tapVisible(tester, find.text('Edit'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Edit dream'), findsOneWidget);
+    return opened;
   }
 
   testWidgets('edit to device-only keeps the photo saved locally', (
@@ -398,7 +423,7 @@ void main() {
     );
     await tester.tap(tile);
     await tester.pump();
-    await tester.tap(find.byTooltip('Save'));
+    await _tapVisible(tester, find.text('Save dream'));
     await tester.pump(const Duration(milliseconds: 600));
     expect(sync.calls, ['setDeviceOnly:true', 'update']);
     expect(sync.updated!.image, '/local/new.jpg');
@@ -413,9 +438,8 @@ void main() {
       localOnly: true,
     );
     final (sync, vm) = await openEdit(tester, item);
-    await tester.tap(find.widgetWithIcon(IconButton, Icons.share_outlined));
-    await tester.pump();
-    await tester.tap(find.byTooltip('Save'));
+    await _tapVisible(tester, _shareSwitch());
+    await _tapVisible(tester, find.text('Save dream'));
     await tester.pump(const Duration(milliseconds: 600));
     for (var i = 0; i < 10; i++) {
       // "Saving changes" shows and expires first, then the backup message
@@ -428,6 +452,37 @@ void main() {
       findsOneWidget,
     );
     await tester.pump(const Duration(milliseconds: 600));
+    vm.dispose();
+  });
+
+  testWidgets('Mark as reached on the detail screen records the date', (
+    tester,
+  ) async {
+    final item = BucketListItem(userId: 'acc', id: 'a', item: 'A');
+    final (sync, vm) = await openDetail(tester, item);
+    await _tapVisible(tester, find.text('Mark as reached'));
+    await tester.pump();
+    expect(sync.updated!.complete, isTrue);
+    expect(sync.updated!.completedAt, isNotNull);
+    vm.dispose();
+  });
+
+  testWidgets('ads sit below the action buttons on detail and edit', (
+    tester,
+  ) async {
+    final item = BucketListItem(userId: 'acc', id: 'a', item: 'A');
+    final (_, vm) = await openDetail(tester, item);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(
+      top(find.byType(MediumRectangleAdWidget)),
+      greaterThan(top(find.text('Delete'))),
+    );
+    await _tapVisible(tester, find.text('Edit'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(
+      top(find.byType(MediumRectangleAdWidget).last),
+      greaterThan(top(find.text('Save dream'))),
+    );
     vm.dispose();
   });
 
@@ -533,6 +588,29 @@ void main() {
     // The reused row still shows the new state.
     expect(find.text('Backed up'), findsOneWidget);
     expect(find.text('On this device only'), findsNothing);
+    vm.dispose();
+  });
+
+  testWidgets('reused rows and pills follow a theme change', (tester) async {
+    final mode = ValueNotifier(ThemeMode.light);
+    final (_, vm) = await _home(tester, [
+      BucketListItem(userId: 'acc', id: 'a', item: 'Dream a'),
+    ], themeMode: mode);
+    Color? pillLabel() =>
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+            .labelStyle
+            ?.color;
+    Color? titleColor() =>
+        tester.widget<Text>(find.text('Dream a')).style?.color ??
+        DefaultTextStyle.of(tester.element(find.text('Dream a'))).style.color;
+    expect(pillLabel(), DreamPalette.light.canvas);
+    final lightTitle = titleColor();
+
+    mode.value = ThemeMode.dark;
+    await tester.pumpAndSettle();
+    expect(pillLabel(), DreamPalette.dark.canvas);
+    expect(titleColor(), isNot(lightTitle));
     vm.dispose();
   });
 

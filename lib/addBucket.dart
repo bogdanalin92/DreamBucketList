@@ -1,63 +1,85 @@
-import 'package:bucketlist/providers/auth_provider.dart';
-import 'package:bucketlist/widgets/custom_text_form_field.dart';
-import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
-import 'package:bucketlist/widgets/optimized_filter_chip.dart';
-import 'package:flutter/material.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'models/bucket_list_item.dart';
-import 'viewmodels/bucket_list_view_model.dart';
-import 'utils/image_picker_helper.dart';
-import 'constants/input_limits.dart';
-import 'widgets/backup_options.dart';
-import 'constants/units.dart';
-import 'services/preferences_service.dart';
-import 'widgets/amount_field.dart';
-import 'widgets/universal_image.dart';
-import 'constants/tag_constants.dart'; // Import tag constants
 
+import 'constants/input_limits.dart';
+import 'constants/tag_constants.dart';
+import 'constants/units.dart';
+import 'models/bucket_list_item.dart';
+import 'providers/auth_provider.dart';
+import 'services/preferences_service.dart';
+import 'utils/image_picker_helper.dart';
+import 'utils/theme.dart';
+import 'viewmodels/bucket_list_view_model.dart';
+import 'widgets/amount_field.dart';
+import 'widgets/custom_text_form_field.dart';
+import 'widgets/medium_rectangle_ad_widget.dart';
+import 'widgets/optimized_filter_chip.dart';
+import 'widgets/universal_image.dart';
+
+/// Add a dream, or edit [existingItem] (Penpot 05 "New dream"/"Edit dream").
 class AddBucketListScreen extends StatefulWidget {
-  const AddBucketListScreen({super.key});
+  const AddBucketListScreen({super.key, this.existingItem});
+
+  /// The dream to edit; null adds a new one.
+  final BucketListItem? existingItem;
 
   @override
   State<AddBucketListScreen> createState() => _AddBucketListScreenState();
 }
 
 class _AddBucketListScreenState extends State<AddBucketListScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _itemController = TextEditingController();
-  final _priceController = TextEditingController();
-  final _imageUrlController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  bool _isComplete = false;
-  String _unit = PreferencesService.defaultCurrency;
-  bool _isShareable = false;
-  bool _deviceOnly = false; // account users only; default off
-  bool _isSubmitting = false;
-  bool _isUploadingImage = false;
+  BucketListItem? get _original => widget.existingItem;
 
-  // List to store selected tags
-  final List<String> _selectedTags = [];
-  final List<String> _tagIds = TagConstants.allTagIds;
+  final _formKey = GlobalKey<FormState>();
+  late final _titleController = TextEditingController(text: _original?.item);
+  late final _notesController = TextEditingController(text: _original?.details);
+  late final _priceController = TextEditingController(
+    text: AmountField.textOf(_original?.price),
+  );
+  late String? _image = _original?.image;
+  // A dream from before units keeps null (shown in the default currency)
+  // until the user picks one.
+  late String? _unit =
+      _original == null ? PreferencesService.defaultCurrency : _original!.unit;
+  late bool _reached = _original?.complete ?? false;
+  late bool _shareable = _original?.shareable ?? false;
+  late bool _deviceOnly = _original?.localOnly ?? false; // accounts only
+  late final List<String> _tags = [...?_original?.tags];
+  bool _saving = false;
+  bool _picking = false;
 
   @override
   void dispose() {
-    _itemController.dispose();
+    _titleController.dispose();
+    _notesController.dispose();
     _priceController.dispose();
-    _imageUrlController.dispose();
-    _descriptionController.dispose();
     super.dispose();
   }
 
-  bool get _hasDraft =>
-      _itemController.text.trim().isNotEmpty ||
-      _priceController.text.trim().isNotEmpty ||
-      _imageUrlController.text.isNotEmpty ||
-      _descriptionController.text.trim().isNotEmpty ||
-      _selectedTags.isNotEmpty;
+  bool get _hasDraft {
+    final o = _original;
+    if (o == null) {
+      return _titleController.text.trim().isNotEmpty ||
+          _notesController.text.trim().isNotEmpty ||
+          _priceController.text.trim().isNotEmpty ||
+          _image != null ||
+          _tags.isNotEmpty;
+    }
+    return _titleController.text != o.item ||
+        _notesController.text != (o.details ?? '') ||
+        _priceController.text != AmountField.textOf(o.price) ||
+        _unit != o.unit ||
+        _image != o.image ||
+        !listEquals(_tags, o.tags) ||
+        _reached != o.complete ||
+        _shareable != o.shareable ||
+        _deviceOnly != o.localOnly;
+  }
 
-  /// Back with a draft asks first, so a stray swipe does not lose it.
+  /// Back with unsaved changes asks first, so a stray swipe does not lose them.
   Future<void> _onBack() async {
     final navigator = Navigator.of(context);
     final discard =
@@ -66,7 +88,11 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
               context: context,
               builder:
                   (context) => AlertDialog(
-                    title: const Text('Discard this dream?'),
+                    title: Text(
+                      _original == null
+                          ? 'Discard this dream?'
+                          : 'Discard your changes?',
+                    ),
                     content: const Text('What you typed will be lost.'),
                     actions: [
                       TextButton(
@@ -84,518 +110,339 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     if (discard && mounted) navigator.pop();
   }
 
-  // Toggle tag selection
   void _toggleTag(String tagId) {
     setState(() {
-      if (_selectedTags.contains(tagId)) {
-        _selectedTags.remove(tagId);
-      } else if (_selectedTags.length >= maxTags) {
+      if (_tags.contains(tagId)) {
+        _tags.remove(tagId);
+      } else if (_tags.length >= maxTags) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('You can add up to $maxTags tags')),
         );
       } else {
-        _selectedTags.add(tagId);
+        _tags.add(tagId);
       }
     });
   }
 
-  // Widget to build tag selector chips
-  Widget _buildTagSelector() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children:
-              _tagIds.map((tagId) {
-                final isSelected = _selectedTags.contains(tagId);
-
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: OptimizedFilterChip(
-                    key: ValueKey(tagId),
-                    tagId: tagId,
-                    isSelected: isSelected,
-                    onSelected: (_) => _toggleTag(tagId),
-                    textColor: Theme.of(context).colorScheme.onSurface,
-                  ),
-                );
-              }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _pickAndUploadImage() async {
-    // Set uploading state to prevent multiple simultaneous uploads
-    setState(() {
-      _isUploadingImage = true;
-    });
-
+  Future<void> _pickPhoto() async {
+    setState(() => _picking = true);
     try {
-      final imagePath = await ImagePickerHelper.pickImage(
+      final path = await ImagePickerHelper.pickImage(
         context,
         warnIfTooLarge:
             !context.read<AuthProvider>().isAnonymous && !_deviceOnly,
       );
-      if (imagePath != null && mounted) {
-        setState(() {
-          _imageUrlController.text = imagePath;
-        });
-      }
+      if (path != null && mounted) setState(() => _image = path);
     } finally {
       // The page can be closed while the picker is open.
-      if (mounted) setState(() => _isUploadingImage = false);
+      if (mounted) setState(() => _picking = false);
     }
   }
 
-  Future<void> _submitForm() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() => _isSubmitting = true);
-      // Hide keyboard
-      FocusScope.of(context).unfocus();
-      // Read before leaving: the page is gone once it pops.
-      final messenger = ScaffoldMessenger.of(context);
-      final errorColor = Theme.of(context).colorScheme.error;
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    // Read before leaving: the page is gone once it pops.
+    final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final auth = context.read<AuthProvider>();
+    final isAnonymous = auth.isAnonymous;
 
-      try {
-        // Get the userId - we know it will exist since we always have at least anonymous auth
-        final authProvider = context.read<AuthProvider>();
-        final userId = authProvider.userId;
+    final price = AmountField.parse(_priceController.text);
+    final unit = _unit;
+    if (price != null && unit != null && isCurrencyCode(unit)) {
+      // The last currency used becomes the default for new dreams. Not
+      // awaited: a failed preference write only loses the remembered default.
+      unawaited(
+        PreferencesService.getInstance()
+            .then((prefs) => prefs.setDefaultCurrency(unit))
+            .catchError((_) {}),
+      );
+    }
+    final title = _titleController.text.trim();
+    final notes = _notesController.text.trim();
+    // Sharing needs a backed-up dream, so turning it on also ends device-only.
+    final deviceOnly = !isAnonymous && _deviceOnly && !_shareable;
+    final shareable = _shareable && !deviceOnly && !isAnonymous;
 
-        final String? imagePath =
-            _imageUrlController.text.trim().isEmpty
-                ? null
-                : _imageUrlController.text.trim();
-
-        final amount = AmountField.parse(_priceController.text);
-        final unit = _unit;
-        if (amount != null && isCurrencyCode(unit)) {
-          // The last currency used becomes the default for new dreams. Not
-          // awaited: a failed preference write must not block the dream.
-          unawaited(
-            PreferencesService.getInstance()
-                .then((prefs) => prefs.setDefaultCurrency(unit))
-                // A failed write only loses the remembered default.
-                .catchError((_) {}),
-          );
-        }
-
-        final item = BucketListItem(
-          userId: userId,
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          item: _itemController.text.trim(),
-          price: amount,
-          unit: amount == null ? null : unit,
-          image: imagePath,
-          details:
-              _descriptionController.text.trim().isEmpty
-                  ? null
-                  : _descriptionController.text.trim(),
-          shareable: _isShareable && !_deviceOnly && !authProvider.isAnonymous,
-          localOnly: _deviceOnly,
-          tags: List<String>.from(
-            _selectedTags,
-          ), // Ensure we create a new list from _selectedTags
-        ).withCompletion(_isComplete);
-
-        final viewModel = context.read<BucketListViewModel>();
+    final original = _original;
+    Navigator.pop(context);
+    try {
+      if (original == null) {
         messenger.showSnackBar(
           const SnackBar(
             content: Text('Adding dream...'),
             duration: Duration(seconds: 1),
           ),
         );
-        Navigator.pop(context); // back to Home
-        await viewModel.addBucketListItem(item);
-      } catch (e) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('Error adding dream: ${e.toString()}'),
-            backgroundColor: errorColor,
-          ),
+        await viewModel.addBucketListItem(
+          BucketListItem(
+            userId: auth.userId,
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            item: title,
+            price: price,
+            unit: price == null ? null : unit,
+            image: _image,
+            details: notes.isEmpty ? null : notes,
+            shareable: shareable,
+            localOnly: deviceOnly,
+            tags: List<String>.from(_tags),
+          ).withCompletion(_reached),
         );
-      } finally {
-        if (mounted) {
-          setState(() => _isSubmitting = false);
-        }
+      } else {
+        await _saveEdit(
+          viewModel,
+          messenger,
+          original,
+          isAnonymous: isAnonymous,
+          deviceOnly: deviceOnly,
+          updated: original
+              .copyWith(
+                item: title,
+                price: price,
+                clearPrice: price == null,
+                unit: price == null ? null : unit,
+                clearUnit: price == null,
+                image: _image,
+                clearImage: _image == null,
+                details: notes.isEmpty ? null : notes,
+                clearDetails: notes.isEmpty,
+                shareable: shareable,
+                tags: List<String>.from(_tags),
+              )
+              .withCompletion(_reached),
+        );
       }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not save the dream: $e'),
+          backgroundColor: errorColor,
+        ),
+      );
+    }
+  }
+
+  /// The content edit is saved even if the backup switch fails, so the
+  /// user's text is never lost.
+  Future<void> _saveEdit(
+    BucketListViewModel viewModel,
+    ScaffoldMessengerState messenger,
+    BucketListItem original, {
+    required bool isAnonymous,
+    required bool deviceOnly,
+    required BucketListItem updated,
+  }) async {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Saving changes...'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+    var backupSwitchFailed = false;
+    if (!isAnonymous && deviceOnly != original.localOnly) {
+      try {
+        final stored = await viewModel.setDeviceOnly(original, deviceOnly);
+        // Going device-only saves a cloud photo locally; keep that path
+        // unless the user picked a different photo.
+        if (updated.image == original.image && stored.image != null) {
+          updated = updated.copyWith(image: stored.image);
+        }
+      } catch (_) {
+        backupSwitchFailed = true;
+      }
+    }
+    await viewModel.updateBucketListItem(updated);
+    if (backupSwitchFailed) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Saved, but the backup setting could not change.'),
+        ),
+      );
+    } else if (original.localOnly && !deviceOnly && !isAnonymous) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            updated.shareable
+                ? 'This dream is now backed up so others can see it.'
+                : 'This dream is now backed up.',
+          ),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final p = DreamPalette.of(context);
     final isAnonymous = context.watch<AuthProvider>().isAnonymous;
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _onBack();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Add dream')),
+        appBar: AppBar(
+          title: Text(_original == null ? 'New dream' : 'Edit dream'),
+        ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Form(
-                  key: _formKey,
-                  child: Column(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CustomTextFormField(
+                    controller: _titleController,
+                    labelText: 'What do you want to do?',
+                    prefixIcon: Icons.star_outline,
+                    maxLength: maxTitleLength,
+                    validator:
+                        (value) =>
+                            value == null || value.trim().isEmpty
+                                ? 'Please enter your dream'
+                                : null,
+                  ),
+                  const SizedBox(height: 12),
+                  CustomTextFormField(
+                    controller: _notesController,
+                    labelText: 'Notes',
+                    prefixIcon: Icons.notes_outlined,
+                    maxLines: 3,
+                    maxLength: maxDetailsLength,
+                    alignLabelWithHint: true,
+                  ),
+                  const SizedBox(height: 12),
+                  AmountField(
+                    controller: _priceController,
+                    unit: _unit ?? PreferencesService.defaultCurrency,
+                    onUnitChanged: (unit) => setState(() => _unit = unit),
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Tags', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      CustomTextFormField(
-                        controller: _itemController,
-                        labelText: 'Dream Title',
-                        prefixIcon: Icons.star_outline,
-                        maxLength: maxTitleLength,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter your dream';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      AmountField(
-                        controller: _priceController,
-                        unit: _unit,
-                        onUnitChanged: (unit) => setState(() => _unit = unit),
-                      ),
-                      const SizedBox(height: 16),
-                      // Tags section styled like other input fields
-                      Container(
-                        decoration: BoxDecoration(
-                          color:
-                              (theme.brightness == Brightness.dark
-                                  ? Colors.grey[800]?.withOpacity(0.3)
-                                  : Colors.grey[200]?.withOpacity(0.8)),
-                          borderRadius: BorderRadius.circular(25),
+                      for (final tagId in TagConstants.allTagIds)
+                        OptimizedFilterChip(
+                          key: ValueKey(tagId),
+                          tagId: tagId,
+                          isSelected: _tags.contains(tagId),
+                          onSelected: (_) => _toggleTag(tagId),
+                          textColor: theme.colorScheme.onSurface,
                         ),
-
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.local_offer_outlined,
-                                  color:
-                                      theme.brightness == Brightness.dark
-                                          ? Colors.grey[400]
-                                          : Colors.grey[600],
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Tags (optional)',
-                                  style: TextStyle(
-                                    color:
-                                        theme.brightness == Brightness.dark
-                                            ? Colors.grey[400]
-                                            : Colors.grey[600],
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(children: [_buildTagSelector()]),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: CustomTextFormField(
-                              controller: _imageUrlController,
-                              labelText: 'Image (optional)',
-                              prefixIcon: Icons.image_outlined,
-                              keyboardType: TextInputType.url,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: ElevatedButton(
-                              onPressed:
-                                  _isUploadingImage
-                                      ? null
-                                      : _pickAndUploadImage,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: theme.colorScheme.secondary,
-                                padding: const EdgeInsets.all(15),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child:
-                                  _isUploadingImage
-                                      ? SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          valueColor:
-                                              AlwaysStoppedAnimation<Color>(
-                                                theme.colorScheme.onPrimary,
-                                              ),
-                                        ),
-                                      )
-                                      : const Icon(Icons.add_a_photo),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_imageUrlController.text.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: UniversalImage(
-                            imagePath: _imageUrlController.text,
-                            height: 150,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      CustomTextFormField(
-                        controller: _descriptionController,
-                        labelText: 'Description (optional)',
-                        prefixIcon: Icons.description_outlined,
-                        maxLines: 3,
-                        maxLength: maxDetailsLength,
-                        alignLabelWithHint: true,
-                      ),
-                      const SizedBox(height: 24),
-                      // Row with toggle buttons and main button
-                      Row(
-                        children: [
-                          // Already Completed Toggle (compact)
-                          Container(
-                            decoration: BoxDecoration(
-                              color:
-                                  _isComplete
-                                      ? theme.colorScheme.primary.withOpacity(
-                                        0.1,
-                                      )
-                                      : theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color:
-                                    _isComplete
-                                        ? theme.colorScheme.primary
-                                        : theme.colorScheme.outline.withOpacity(
-                                          0.3,
-                                        ),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _isComplete = !_isComplete;
-                                    });
-                                  },
-                                  icon: Icon(
-                                    _isComplete
-                                        ? Icons.check_circle
-                                        : Icons.check_circle_outline,
-                                    color:
-                                        _isComplete
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.outline,
-                                  ),
-                                  tooltip: 'Mark as completed',
-                                ),
-                                IconButton(
-                                  onPressed: () {
-                                    showDialog(
-                                      context: context,
-                                      builder:
-                                          (context) => AlertDialog(
-                                            title: const Text(
-                                              'Already Completed?',
-                                            ),
-                                            content: const Text(
-                                              'Mark this option if you\'ve already achieved this dream. '
-                                              'This helps you track your accomplishments.',
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed:
-                                                    () =>
-                                                        Navigator.pop(context),
-                                                child: const Text('Got it'),
-                                              ),
-                                            ],
-                                          ),
-                                    );
-                                  },
-                                  icon: Icon(
-                                    Icons.info_outline,
-                                    size: 18,
-                                    color: theme.colorScheme.outline,
-                                  ),
-                                  tooltip: 'More info',
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-
-                          // Shareable Toggle (compact)
-                          Container(
-                            decoration: BoxDecoration(
-                              color:
-                                  _isShareable
-                                      ? theme.colorScheme.primary.withOpacity(
-                                        0.1,
-                                      )
-                                      : theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color:
-                                    _isShareable
-                                        ? theme.colorScheme.primary
-                                        : theme.colorScheme.outline.withOpacity(
-                                          0.3,
-                                        ),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  onPressed:
-                                      _isUploadingImage || isAnonymous
-                                          ? null
-                                          : () => setState(() {
-                                            _isShareable = !_isShareable;
-                                            if (_isShareable)
-                                              _deviceOnly = false;
-                                          }),
-                                  icon: Icon(
-                                    _isShareable
-                                        ? Icons.share
-                                        : Icons.share_outlined,
-                                    color:
-                                        _isShareable
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.outline,
-                                  ),
-                                  tooltip:
-                                      isAnonymous
-                                          ? 'Sign in with an account to share'
-                                          : 'Make shareable',
-                                ),
-                                IconButton(
-                                  onPressed: () {
-                                    showDialog(
-                                      context: context,
-                                      builder:
-                                          (context) => AlertDialog(
-                                            title: const Text(
-                                              'Shareable Dream',
-                                            ),
-                                            content: const Text(
-                                              'Anyone with your share code can see this dream, including its photo.',
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed:
-                                                    () =>
-                                                        Navigator.pop(context),
-                                                child: const Text('Got it'),
-                                              ),
-                                            ],
-                                          ),
-                                    );
-                                  },
-                                  icon: Icon(
-                                    Icons.info_outline,
-                                    size: 18,
-                                    color: theme.colorScheme.outline,
-                                  ),
-                                  tooltip: 'More info',
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Main Add Button (expanded)
-                          Expanded(
-                            child: SizedBox(
-                              height: 50,
-                              child: ElevatedButton(
-                                onPressed: _isSubmitting ? null : _submitForm,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: theme.colorScheme.onPrimary,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child:
-                                    _isSubmitting
-                                        ? SizedBox(
-                                          height: 20,
-                                          width: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                                  theme.colorScheme.onPrimary,
-                                                ),
-                                          ),
-                                        )
-                                        : const Text(
-                                          'Add to Bucket List',
-                                          style: TextStyle(fontSize: 16),
-                                        ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      BackupOptions(
-                        isAnonymous: isAnonymous,
-                        deviceOnly: _deviceOnly,
-                        onDeviceOnlyChanged:
-                            (v) => setState(() {
-                              _deviceOnly = v;
-                              if (v) _isShareable = false;
-                            }),
-                      ),
-
-                      // Add native ad at bottom of form
-                      const SizedBox(height: 32),
-                      const MediumRectangleAdWidget(),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 20),
+                  _buildPhoto(p),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Already reached'),
+                    value: _reached,
+                    onChanged: (v) => setState(() => _reached = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Share with friends'),
+                    subtitle: Text(
+                      isAnonymous
+                          ? 'Sign in with an account to share'
+                          : 'Anyone with your share code can see this dream, '
+                              'including its photo.',
+                    ),
+                    value: _shareable && !isAnonymous,
+                    onChanged:
+                        isAnonymous
+                            ? null
+                            : (v) => setState(() {
+                              _shareable = v;
+                              if (v) _deviceOnly = false;
+                            }),
+                  ),
+                  if (!isAnonymous)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Keep on this device only'),
+                      subtitle: const Text('Not backed up or shareable'),
+                      value: _deviceOnly,
+                      onChanged:
+                          (v) => setState(() {
+                            _deviceOnly = v;
+                            if (v) _shareable = false;
+                          }),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _saving || _picking ? null : _save,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    child: const Text('Save dream'),
+                  ),
+                  const SizedBox(height: 24),
+                  const MediumRectangleAdWidget(),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPhoto(DreamPalette p) {
+    final image = _image;
+    if (image == null) {
+      return OutlinedButton.icon(
+        onPressed: _picking ? null : _pickPhoto,
+        icon:
+            _picking
+                ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                : const Icon(Icons.add_a_photo_outlined),
+        label: const Text('Add a photo'),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.inputRadius),
+          child: UniversalImage(
+            imagePath: image,
+            width: double.infinity,
+            height: 160,
+            fit: BoxFit.cover,
+            placeholder: ColoredBox(color: p.mist),
+            errorWidget: ColoredBox(color: p.mist),
+          ),
+        ),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: _picking ? null : _pickPhoto,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Change photo'),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => setState(() => _image = null),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Remove photo'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

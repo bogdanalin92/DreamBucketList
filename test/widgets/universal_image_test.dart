@@ -3,6 +3,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('a local photo keeps its size while loading and on rebuild', (
+    tester,
+  ) async {
+    Widget app(int n) => MaterialApp(
+      home: Column(
+        children: [
+          const UniversalImage(
+            imagePath: '/data/no-such-photo.jpg',
+            width: 100,
+            height: 150,
+          ),
+          Text('rebuild $n'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(app(0));
+    expect(tester.getSize(find.byType(UniversalImage)).height, 150);
+    await tester.pumpWidget(app(1)); // a parent setState
+    expect(tester.getSize(find.byType(UniversalImage)).height, 150);
+  });
+
   testWidgets('a zero-width image does not trip the cacheWidth assertion', (
     tester,
   ) async {

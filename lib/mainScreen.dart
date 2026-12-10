@@ -206,7 +206,7 @@ class _MainscreenState extends State<Mainscreen> {
       case DreamAction.share:
         await _toggleShare(item);
       case DreamAction.edit:
-        _openDetail(item, edit: true);
+        _push(AddBucketListScreen(existingItem: item));
       case DreamAction.delete:
         if (await confirmDeleteDream(context)) {
           await viewModel.deleteBucketListItem(item.id);
@@ -227,8 +227,8 @@ class _MainscreenState extends State<Mainscreen> {
 
   void _openAdd() => _push(const AddBucketListScreen());
 
-  void _openDetail(BucketListItem item, {bool edit = false}) =>
-      _push(ViewItemBucket(bucketlistitem: item, startInEditMode: edit));
+  void _openDetail(BucketListItem item) =>
+      _push(ViewItemBucket(bucketlistitem: item));
 
   @override
   Widget build(BuildContext context) {
@@ -636,13 +636,7 @@ class _DreamRow extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 4),
-                      DreamStatusIndicator(
-                        item.localOnly
-                            ? DreamStatus.localOnly
-                            : item.shareable
-                            ? DreamStatus.shared
-                            : DreamStatus.backedUp,
-                      ),
+                      DreamStatusIndicator(DreamStatus.of(item)),
                     ],
                   ),
                 ),
