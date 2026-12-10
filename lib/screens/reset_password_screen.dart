@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../widgets/auth_header.dart';
 import '../utils/email.dart';
 import '../viewmodels/auth_view_model.dart';
 
@@ -52,7 +53,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Reset Password')),
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -88,24 +89,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           'We\'ve sent a password reset link to ${_emailController.text}. '
           'Please check your email to reset your password.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onBackground.withOpacity(0.7),
-          ),
+          style: theme.textTheme.bodyLarge,
         ),
         const SizedBox(height: 24),
-        ElevatedButton(
+        FilledButton(
           onPressed: () {
             Navigator.pop(context);
           },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: theme.colorScheme.primary,
-            foregroundColor: theme.colorScheme.onPrimary,
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          child: const Text('Back to Sign In'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: const Text('Back to sign in'),
         ),
       ],
     );
@@ -118,23 +110,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Forgot Your Password?',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.primary,
-            ),
-            textAlign: TextAlign.center,
+          const AuthHeader(
+            title: 'Reset your password',
+            subtitle: "We'll email you a link to choose a new one.",
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Enter your email address and we\'ll send you a link to reset your password',
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onBackground.withOpacity(0.7),
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 32),
           TextFormField(
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
@@ -156,18 +135,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             },
           ),
           const SizedBox(height: 32),
-          ElevatedButton(
+          FilledButton(
             onPressed: _isLoading ? null : _resetPassword,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.colorScheme.primary,
-              foregroundColor: theme.colorScheme.onPrimary,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              disabledBackgroundColor: theme.colorScheme.primary.withOpacity(
-                0.5,
-              ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
             ),
             child:
                 _isLoading
@@ -179,7 +150,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         color: theme.colorScheme.onPrimary,
                       ),
                     )
-                    : const Text('Send Reset Link'),
+                    : const Text('Send reset link'),
           ),
         ],
       ),

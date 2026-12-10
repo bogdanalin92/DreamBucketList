@@ -25,6 +25,7 @@ class FakeFirebase implements FirebaseServiceInterface {
 
   User? user;
   bool offline = false;
+  bool failUpserts = false;
   bool holdUpserts = false;
   Completer<void>? fetchGate;
   Completer<void>? authGate;
@@ -59,7 +60,7 @@ class FakeFirebase implements FirebaseServiceInterface {
       heldUpserts.add(c);
       await c.future;
     }
-    if (offline) throw Exception('offline');
+    if (offline || failUpserts) throw Exception('offline');
     remote[item.id] = BucketListItem(
       userId: item.userId,
       id: item.id,
@@ -210,6 +211,51 @@ void main() {
       expect(fb.upserts.map((i) => i.id), ['a']);
     },
   );
+
+  test('a finished backup run records when it happened', () async {
+    await start(_User(acc), local: [dream('a', synced: false)]);
+    final before = DateTime.now().toUtc();
+    await sync.syncNow();
+    await settle();
+    final at = sync.lastBackupAt.value;
+    expect(at, isNotNull);
+    expect(at!.isBefore(before), isFalse);
+  });
+
+  test('a run with a failed upload is not a finished backup', () async {
+    await start(_User(acc)); // the start-up run finishes: nothing to upload
+    final first = sync.lastBackupAt.value;
+    expect(first, isNotNull);
+    fb.offline = true;
+    await sync.addBucketListItem(dream('a', synced: false));
+    await sync.syncNow();
+    await settle();
+    expect(sync.lastBackupAt.value, first);
+    // Fetch works, the upload fails: still not a finished backup.
+    fb.offline = false;
+    fb.failUpserts = true;
+    await sync.syncNow();
+    await settle();
+    expect(sync.lastBackupAt.value, first);
+  });
+
+  test('the last backup time belongs to the signed-in account', () async {
+    await start(_User(acc));
+    await sync.syncNow();
+    await settle();
+    expect(sync.lastBackupAt.value, isNotNull);
+    fb.offline = true; // the other account never finishes a backup
+    fb.signIn(_User('other-uid'));
+    await settle();
+    expect(sync.lastBackupAt.value, isNull);
+    fb.offline = false;
+    fb.signIn(_User(acc));
+    await settle();
+    expect(sync.lastBackupAt.value, isNotNull);
+    fb.signIn(null);
+    await settle();
+    expect(sync.lastBackupAt.value, isNull);
+  });
 
   test('add while offline saves locally immediately', () async {
     await start(_User(acc));

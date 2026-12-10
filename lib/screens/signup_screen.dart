@@ -3,6 +3,7 @@ import 'package:bucketlist/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'privacy_security_screen.dart';
 import 'package:provider/provider.dart';
+import '../widgets/auth_header.dart';
 import '../utils/email.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -69,7 +70,7 @@ class _SignupScreenState extends State<SignupScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Account')),
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -80,23 +81,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Let\'s Get Started',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.primary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Create an account to track your bucket list dreams',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onBackground.withOpacity(0.7),
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 36),
+                  const AuthHeader(title: 'Create an account'),
                   TextFormField(
                     controller: _nameController,
                     decoration: InputDecoration(
@@ -203,17 +188,10 @@ class _SignupScreenState extends State<SignupScreen> {
                   const SizedBox(height: 24),
                   PrivacyPolicyConsentText(launcher: widget.policyLauncher),
                   const SizedBox(height: 16),
-                  ElevatedButton(
+                  FilledButton(
                     onPressed: _isLoading ? null : _handleSignUp,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      disabledBackgroundColor: theme.colorScheme.primary
-                          .withOpacity(0.5),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
                     ),
                     child:
                         _isLoading
@@ -225,27 +203,21 @@ class _SignupScreenState extends State<SignupScreen> {
                                 color: theme.colorScheme.onPrimary,
                               ),
                             )
-                            : const Text('Sign Up'),
+                            : const Text('Create an account'),
                   ),
                   const SizedBox(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        'Already have an account? ',
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
+                      Flexible(
                         child: Text(
-                          'Sign In',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          'Already have an account? ',
+                          style: theme.textTheme.bodyLarge,
                         ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Sign in'),
                       ),
                     ],
                   ),

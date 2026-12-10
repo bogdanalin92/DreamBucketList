@@ -4,9 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_links.dart';
 import '../services/ad_service.dart';
+import '../widgets/photo_backup_tile.dart';
 
 const privacyScreenSummary =
-    'Your dreams are stored on this phone. Dreams you share are copied to Google Firebase so people with your share code can see them, including their photos if you allow cloud photos in your profile. Ads are provided by Google AdMob based on your consent choice where required.';
+    'Your dreams are stored on this phone. When you sign in, dreams not kept on this phone only are backed up to Google Firebase so you can restore them. Dreams you share can be seen by anyone with your share code, with their photos if you back up photos. Ads are provided by Google AdMob based on your consent choice where required.';
 
 /// Opens the privacy policy in the external browser; never throws.
 /// [launcher] is injectable for tests.
@@ -123,33 +124,44 @@ class AdPrivacyChoicesTile extends StatelessWidget {
   }
 }
 
+/// "Privacy and data": what is stored and where, photo backup (accounts),
+/// the privacy policy and ad choices.
 class PrivacySecurityScreen extends StatelessWidget {
-  const PrivacySecurityScreen({super.key, this.policyLauncher});
+  const PrivacySecurityScreen({
+    super.key,
+    this.policyLauncher,
+    this.onPhotoBackupChanged,
+  });
 
   final Future<bool> Function(Uri url)? policyLauncher;
+
+  /// Shows the photo backup switch (accounts only) and is called after it
+  /// changes.
+  final VoidCallback? onPhotoBackupChanged;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy & Security'), elevation: 0),
+      appBar: AppBar(title: const Text('Privacy and data')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                privacyScreenSummary,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              if (onPhotoBackupChanged != null) ...[
+                PhotoBackupTile(onChanged: onPhotoBackupChanged!),
+                const SizedBox(height: 16),
+              ],
               const AdPrivacyChoicesTile(),
               PrivacyPolicyTile(launcher: policyLauncher),
-              const SizedBox(height: 16),
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: Text(
-                    privacyScreenSummary,
-                    style: TextStyle(fontSize: 14, height: 1.5),
-                  ),
-                ),
-              ),
             ],
           ),
         ),

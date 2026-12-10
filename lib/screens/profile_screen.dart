@@ -1,131 +1,264 @@
 import 'dart:async';
-import '../widgets/photo_backup_tile.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../models/bucket_list_item.dart';
 import '../providers/auth_provider.dart';
-import '../providers/user_provider.dart';
 import '../providers/theme_provider.dart';
-import 'login_screen.dart';
-import 'privacy_security_screen.dart';
-import 'avatar_customization_screen.dart';
+import '../providers/user_provider.dart';
 import '../services/interfaces/auth_service_interface.dart';
 import '../services/sync_service.dart';
-import '../widgets/user_avatar.dart';
+import '../utils/theme.dart';
+import '../viewmodels/bucket_list_view_model.dart';
+import '../widgets/backup_summary_card.dart';
+import '../widgets/profile_avatar_button.dart';
+import 'avatar_customization_screen.dart';
+import 'login_screen.dart';
+import 'privacy_security_screen.dart';
+import 'qr_code_screen.dart';
 
 /// Keeps the scroll content clear of the system navigation bar (edge-to-edge).
 EdgeInsets profileScrollPadding(BuildContext context) =>
-    EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom);
+    EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.paddingOf(context).bottom);
 
+/// "08 Profile and backup": who is signed in, what is backed up, and the
+/// account, sharing, privacy and theme settings.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({Key? key}) : super(key: key);
+  const ProfileScreen({super.key});
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _restoring = false;
+  bool _backingUp = false;
+
+  void _push(Widget screen) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, authProvider, _) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('Profile'), elevation: 0),
-          body:
-              authProvider.isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : SingleChildScrollView(
-                    padding: profileScrollPadding(context),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (authProvider.isAuthenticated)
-                          Consumer<UserProvider>(
-                            builder: (context, userProvider, child) {
-                              return _buildUserInfoCard(
-                                authProvider,
-                                userProvider,
-                              );
-                            },
-                          ),
-                        const SizedBox(height: 24),
-                        _buildSettingsCard(),
-                        const SizedBox(height: 24),
-                        if (authProvider.isAuthenticated &&
-                            !authProvider.isAnonymous)
-                          _buildSignOutButton(context)
-                        else
-                          _buildSignInButton(context),
-                        if (authProvider.isAuthenticated &&
-                            !authProvider.isAnonymous) ...[
-                          const SizedBox(height: 16),
-                          _buildRestoreTile(),
-                          _buildDeleteAccountTile(),
-                        ],
-                      ],
-                    ),
-                  ),
-        );
-      },
+    final auth = context.watch<AuthProvider>();
+    final hasAccount = auth.isAuthenticated && !auth.isAnonymous;
+    final items = context.select<BucketListViewModel, List<BucketListItem>>(
+      (vm) => vm.allItems,
     );
-  }
-
-  Widget _buildSignOutButton(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size.fromHeight(50),
-        backgroundColor: Theme.of(context).colorScheme.error,
-        foregroundColor: Theme.of(context).colorScheme.surface,
-        elevation: isDark ? 8 : 4,
-      ),
-      onPressed: () async {
-        final authProvider = Provider.of<AuthProvider>(context, listen: false);
-        final messenger = ScaffoldMessenger.of(context);
-        try {
-          final kept = await authProvider.signOut();
-          if (kept > 0) {
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text(
-                  kept == 1
-                      ? "1 dream wasn't backed up and stays on this phone only."
-                      : "$kept dreams weren't backed up and stay on this phone only.",
+    final sync = context.read<SyncService>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('You')),
+      body:
+          auth.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                padding: profileScrollPadding(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildIdentity(auth, hasAccount),
+                    const SizedBox(height: 16),
+                    ValueListenableBuilder<DateTime?>(
+                      valueListenable: sync.lastBackupAt,
+                      builder:
+                          (context, lastBackupAt, _) => BackupSummaryCard(
+                            items: items,
+                            hasAccount: hasAccount,
+                            lastBackupAt: lastBackupAt,
+                            onBackUpRest:
+                                _backingUp ? null : () => _backUpRest(items),
+                            onSignIn: () => _push(const LoginScreen()),
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._buildRows(items, hasAccount, sync),
+                    const SizedBox(height: 24),
+                    if (hasAccount) ...[
+                      OutlinedButton(
+                        onPressed: _signOut,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: const Text('Sign out'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _confirmDeleteAccount,
+                        style: TextButton.styleFrom(
+                          foregroundColor: DreamPalette.of(context).danger,
+                        ),
+                        child: const Text('Delete account'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            );
-          }
-        } catch (_) {
-          messenger.showSnackBar(
-            const SnackBar(content: Text('Could not sign out. Try again.')),
-          );
-        }
-      },
-      child: const Text('Sign Out'),
     );
   }
 
-  Widget _buildRestoreTile() {
-    return Semantics(
-      button: true,
-      label: 'Restore dreams from backup',
-      child: ListTile(
-        leading:
-            _restoring
-                ? const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-                : Icon(
-                  Icons.cloud_download_outlined,
-                  color: Theme.of(context).colorScheme.primary,
+  Widget _buildIdentity(AuthProvider auth, bool hasAccount) {
+    final theme = Theme.of(context);
+    final name = auth.currentUser?.displayName?.trim() ?? '';
+    final title =
+        !hasAccount
+            ? 'Not signed in'
+            : name.isNotEmpty
+            ? name
+            : auth.userEmail.isNotEmpty
+            ? auth.userEmail
+            : 'Your account';
+    return Row(
+      children: [
+        ProfileAvatarButton(
+          user: context.watch<UserProvider>().userModel,
+          radius: 28,
+          tooltip: 'Change avatar',
+          onPressed: () => _push(const AvatarCustomizationScreen()),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
-        title: const Text('Restore from backup'),
-        enabled: !_restoring,
-        onTap: _restoreFromBackup,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (hasAccount)
+                Text(
+                  'Signed in with email',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: DreamPalette.of(context).mutedInk,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildRows(
+    List<BucketListItem> items,
+    bool hasAccount,
+    SyncService sync,
+  ) {
+    final shared = sharedDreams(items).length;
+    final themeProvider = context.watch<ThemeProvider>();
+    return [
+      if (hasAccount)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading:
+              _restoring
+                  ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Icon(Icons.cloud_download_outlined),
+          title: const Text('Restore from backup'),
+          subtitle: const Text('Adds dreams missing from this phone'),
+          enabled: !_restoring,
+          onTap: _restoreFromBackup,
+        ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.qr_code_2),
+        title: const Text('My share code'),
+        subtitle: Text(
+          !hasAccount
+              ? 'Sign in to share'
+              : shared == 1
+              ? '1 dream shared'
+              : '$shared dreams shared',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _push(const QRCodeScreen()),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.shield_outlined),
+        title: const Text('Privacy and data'),
+        subtitle: const Text('What is stored and where'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap:
+            () => _push(
+              PrivacySecurityScreen(
+                // Never wait for the network: the sync runs in the background.
+                onPhotoBackupChanged:
+                    hasAccount
+                        ? () => unawaited(sync.photoBackupChanged())
+                        : null,
+              ),
+            ),
+      ),
+      const Divider(height: 24),
+      Text('Theme', style: Theme.of(context).textTheme.titleMedium),
+      Text(
+        'Follows your phone unless you change it',
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: DreamPalette.of(context).mutedInk,
+        ),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<ThemeMode>(
+        segments: const [
+          ButtonSegment(value: ThemeMode.system, label: Text('System')),
+          ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+          ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+        ],
+        selected: {themeProvider.themeMode},
+        showSelectedIcon: false,
+        onSelectionChanged: (modes) => themeProvider.setThemeMode(modes.single),
+      ),
+    ];
+  }
+
+  Future<void> _backUpRest(List<BucketListItem> items) async {
+    final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    final rest = [
+      for (final i in items)
+        if (i.localOnly && !i.isDeleted) i,
+    ];
+    setState(() => _backingUp = true);
+    final done = await viewModel.backUpItems(rest);
+    if (mounted) setState(() => _backingUp = false);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          done == rest.length
+              ? (done == 1 ? 'Dream backed up' : '$done dreams backed up')
+              : 'Could not back up every dream. Try again later.',
+        ),
       ),
     );
+  }
+
+  Future<void> _signOut() async {
+    final authProvider = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final kept = await authProvider.signOut();
+      if (kept > 0) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              kept == 1
+                  ? "1 dream wasn't backed up and stays on this phone only."
+                  : "$kept dreams weren't backed up and stay on this phone only.",
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not sign out. Try again.')),
+      );
+    }
   }
 
   Future<void> _restoreFromBackup() async {
@@ -145,15 +278,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Widget _buildDeleteAccountTile() {
-    final error = Theme.of(context).colorScheme.error;
-    return ListTile(
-      leading: Icon(Icons.delete_forever_outlined, color: error),
-      title: Text('Delete account', style: TextStyle(color: error)),
-      onTap: _confirmDeleteAccount,
-    );
-  }
-
   Future<void> _confirmDeleteAccount() async {
     final deleted = await showDialog<bool>(
       context: context,
@@ -165,214 +289,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Your account was deleted.')));
-  }
-
-  Widget _buildSignInButton(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size.fromHeight(50),
-        backgroundColor: isDark ? Theme.of(context).colorScheme.primary : null,
-        foregroundColor: isDark ? Colors.white : null,
-        elevation: isDark ? 8 : 4,
-      ),
-      onPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const LoginScreen()),
-        );
-      },
-      child: const Text('Sign In'),
-    );
-  }
-
-  Widget _buildSettingsCard() {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Settings',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _buildDarkModeToggle(),
-            const SizedBox(height: 8),
-            _buildOptionsSection(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDarkModeToggle() {
-    final themeProvider = context.watch<ThemeProvider>();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Theme'),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(value: ThemeMode.system, label: Text('System')),
-              ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-              ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-            ],
-            selected: {themeProvider.themeMode},
-            showSelectedIcon: false,
-            onSelectionChanged:
-                (modes) => themeProvider.setThemeMode(modes.single),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildOptionsSection() {
-    return Column(
-      children: [
-        const Divider(),
-        ListTile(
-          leading: const Icon(Icons.security_outlined),
-          title: const Text('Privacy & Security'),
-          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const PrivacySecurityScreen(),
-              ),
-            );
-          },
-        ),
-        if (!context.watch<AuthProvider>().isAnonymous) ...[
-          const Divider(),
-          PhotoBackupTile(
-            // Never wait for the network: the sync runs in the background.
-            onChanged:
-                () =>
-                    unawaited(context.read<SyncService>().photoBackupChanged()),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildUserInfoCard(
-    AuthProvider authProvider,
-    UserProvider userProvider,
-  ) {
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'User Information',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-                IconButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AvatarCustomizationScreen(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.edit),
-                  tooltip: 'Customize Avatar',
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                userProvider.userModel != null
-                    ? UserAvatar(
-                      user: userProvider.userModel!,
-                      radius: 30,
-                      showEditButton: true,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder:
-                                (context) => const AvatarCustomizationScreen(),
-                          ),
-                        );
-                      },
-                    )
-                    : CircleAvatar(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      radius: 30,
-                      child: const Icon(
-                        Icons.person,
-                        size: 40,
-                        color: Colors.white,
-                      ),
-                    ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        authProvider.isAnonymous
-                            ? 'Anonymous User'
-                            : (authProvider
-                                        .currentUser
-                                        ?.displayName
-                                        ?.isNotEmpty ==
-                                    true
-                                ? authProvider.currentUser!.displayName!
-                                : (authProvider.userEmail.isNotEmpty
-                                    ? authProvider.userEmail
-                                    : 'Email not available')),
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'User ID: ${authProvider.userId}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              authProvider.isAnonymous
-                  ? 'You are not signed in to an account. Your dreams stay on this phone only. Sign in to back them up and share them.'
-                  : 'You are signed in with your email address. Your dreams are backed up to your account one way, so you can restore them on a new phone. Dreams kept on this device only are not backed up.',
-              style: const TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
   }
 }
 

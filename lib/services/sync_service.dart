@@ -33,6 +33,11 @@ class SyncService {
   /// Completes once migration has run and the listeners are attached.
   late final Future<void> ready;
 
+  /// When the signed-in account last finished a backup run (every upload
+  /// and removal done); null for none, or without an account. Kept on this
+  /// device only.
+  final lastBackupAt = ValueNotifier<DateTime?>(null);
+
   SyncService({
     required FirebaseServiceInterface firebaseService,
     required LocalStorageServiceInterface localStorageService,
@@ -105,9 +110,18 @@ class SyncService {
     for (final sub in _subs) {
       sub.cancel();
     }
+    lastBackupAt.dispose();
   }
 
   static String _pendingKey(String uid) => 'backup_notice_pending_$uid';
+  static String _lastBackupKey(String uid) => 'last_backup_at_$uid';
+
+  void _showLastBackup() {
+    final uid = _account?.uid;
+    final stored = uid == null ? null : _prefs?.getString(_lastBackupKey(uid));
+    lastBackupAt.value = stored == null ? null : DateTime.tryParse(stored);
+  }
+
   static String _anonCleanupKey(String uid) => 'anon_share_cleanup_$uid';
 
   /// Items 1.0.1+13 shared while the user was anonymous are Device-only now:
@@ -309,7 +323,8 @@ class SyncService {
 
   /// Uploads the item as stored now, not a snapshot. hasRemoteCopy is set
   /// before the upload is issued: Firestore may queue it and land it later.
-  Future<void> _push(String id, String uid) async {
+  /// True when the item is backed up (or needs no upload).
+  Future<bool> _push(String id, String uid) async {
     bool needsPush(BucketListItem c) =>
         !c.localOnly && !c.isSyncedWithFirebase && c.userId == uid;
     final item = await _local.modifyItem(
@@ -319,10 +334,12 @@ class SyncService {
               ? c.copyWith(hasRemoteCopy: true)
               : c,
     );
-    if (item == null || !needsPush(item)) return;
-    if (await _attempt(() => _firebase.upsertBucketListItem(item))) {
-      await _markSynced(item);
+    if (item == null || !needsPush(item)) return true;
+    if (!await _attempt(() => _firebase.upsertBucketListItem(item))) {
+      return false;
     }
+    await _markSynced(item);
+    return true;
   }
 
   /// Marks [pushed] synced only if the user has not edited it since.
@@ -392,13 +409,16 @@ class SyncService {
 
     // Remote steps first; each one that fails is retried on the next run.
     final removedRemotely = <String>[];
+    var finished = true;
     for (final id in plan.deleteRemote) {
       if (await _attempt(() => _firebase.deleteBucketListItem(id))) {
         removedRemotely.add(id);
+      } else {
+        finished = false;
       }
     }
     for (final id in [...plan.tombstoneRemote, ...plan.push.map((i) => i.id)]) {
-      await _push(id, account.uid);
+      if (!await _push(id, account.uid)) finished = false;
     }
 
     for (final id in removedRemotely) {
@@ -422,9 +442,17 @@ class SyncService {
       await _local.modifyItem(id, (c) => c.localOnly ? c : _deviceOnly(c));
     }
     await _attempt(_firebase.publishSharedItems);
+    if (finished && _account?.uid == account.uid) {
+      await _prefs!.setString(
+        _lastBackupKey(account.uid),
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      _showLastBackup();
+    }
   }
 
   void _onAuthChanged(User? user) {
+    _showLastBackup();
     if (user == null || user.isAnonymous) return;
     unawaited(_restoreThenSync());
   }

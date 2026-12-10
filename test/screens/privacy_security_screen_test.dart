@@ -1,6 +1,8 @@
 import 'package:bucketlist/constants/app_links.dart';
 import 'package:bucketlist/screens/privacy_security_screen.dart';
 import 'package:bucketlist/services/ad_service.dart';
+import 'package:bucketlist/widgets/photo_backup_tile.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -16,9 +18,17 @@ class _NoConsent implements ConsentGateway {
   Future<void> showPrivacyOptions() async {}
 }
 
-Widget _app(Future<bool> Function(Uri) launcher) => Provider<AdService>.value(
+Widget _app(
+  Future<bool> Function(Uri) launcher, {
+  VoidCallback? onPhotoBackupChanged,
+}) => Provider<AdService>.value(
   value: AdService(consent: _NoConsent(), initializeAds: () async {}),
-  child: MaterialApp(home: PrivacySecurityScreen(policyLauncher: launcher)),
+  child: MaterialApp(
+    home: PrivacySecurityScreen(
+      policyLauncher: launcher,
+      onPhotoBackupChanged: onPhotoBackupChanged,
+    ),
+  ),
 );
 
 void main() {
@@ -27,6 +37,16 @@ void main() {
     expect(find.text('Privacy policy'), findsOneWidget);
     expect(find.text(privacyScreenSummary), findsOneWidget);
     expect(find.byType(SwitchListTile), findsNothing);
+  });
+
+  testWidgets('accounts get the photo backup switch here', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      _app((_) async => true, onPhotoBackupChanged: () {}),
+    );
+    await tester.pump();
+    expect(find.text('Privacy and data'), findsOneWidget);
+    expect(find.byType(PhotoBackupTile), findsOneWidget);
   });
 
   testWidgets('tap launches the policy url', (tester) async {
