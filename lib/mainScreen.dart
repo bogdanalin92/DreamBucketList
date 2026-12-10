@@ -8,7 +8,7 @@ import 'models/bucket_list_item.dart';
 import 'models/user_model.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'screens/profile_screen.dart';
-import 'screens/shared_bucket_list_screen.dart';
+import 'screens/qr_code_screen.dart';
 import 'providers/auth_provider.dart';
 import 'providers/user_provider.dart';
 import 'services/ad_service.dart';
@@ -16,26 +16,14 @@ import 'utils/theme.dart';
 import 'widgets/backup_notice_dialog.dart';
 import 'widgets/dream_actions_sheet.dart';
 import 'widgets/dream_horizon.dart';
-import 'widgets/local_only_badge.dart';
+import 'widgets/dream_row.dart';
 import 'widgets/native_ad_item_widget.dart';
 import 'widgets/profile_avatar_button.dart';
-import 'constants/dream_placeholders.dart';
-import 'widgets/universal_image.dart';
 
 /// Bottom padding of the Home list: room for the FAB plus the system
 /// navigation bar inset (edge-to-edge).
 EdgeInsets homeListPadding(BuildContext context) =>
     EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom);
-
-/// "Travel · $1,200.00" or "Travel · reached in May": first tag, then the
-/// reached date for reached dreams or the amount for open ones.
-String dreamSubtitle(BucketListItem item) {
-  final s = [
-    if (item.tags.isNotEmpty) TagConstants.getTagName(item.tags.first),
-    dreamProgress(item),
-  ].where((part) => part.isNotEmpty).join(' · ');
-  return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-}
 
 /// Home rows with an ad marker after each position [adAfter] picks, and each
 /// dream's index among them (for `findChildIndexCallback`).
@@ -305,7 +293,7 @@ class _MainscreenState extends State<Mainscreen> {
           IconButton(
             tooltip: 'Sharing',
             icon: const Icon(Icons.people_outline),
-            onPressed: () => _push(const SharedBucketListScreen()),
+            onPressed: () => _push(const QRCodeScreen()),
           ),
           ProfileAvatarButton(
             user: user,
@@ -477,7 +465,7 @@ class _MainscreenState extends State<Mainscreen> {
         cached.$4 == hasAccount) {
       return cached.$5;
     }
-    final row = _DreamRow(
+    final row = DreamRow(
       key: ValueKey(item.id),
       item: item,
       selected: selected,
@@ -566,124 +554,6 @@ class _HorizonHeader extends StatelessWidget {
       ],
     );
   }
-}
-
-class _DreamRow extends StatelessWidget {
-  const _DreamRow({
-    super.key,
-    required this.item,
-    required this.selected,
-    required this.onTap,
-    required this.onLongPress,
-    required this.onMore,
-  });
-
-  final BucketListItem item;
-  final bool selected;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-  final VoidCallback? onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final p = DreamPalette.of(context);
-    final subtitle = dreamSubtitle(item);
-    return RepaintBoundary(
-      child: Material(
-        color: selected ? theme.colorScheme.primaryContainer : p.canvas,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: p.mist)),
-            ),
-            child: Row(
-              children: [
-                _thumbnail(p),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.item,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty)
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: p.mutedInk,
-                          ),
-                        ),
-                      const SizedBox(height: 4),
-                      DreamStatusIndicator(DreamStatus.of(item)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'More actions',
-                  icon: const Icon(Icons.more_horiz),
-                  onPressed: onMore,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _thumbnail(DreamPalette p) => SizedBox(
-    width: 64,
-    height: 64,
-    child: Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppTheme.inputRadius),
-          child: Hero(
-            tag: 'image_${item.id}',
-            child: UniversalImage(
-              imagePath: dreamImageOf(item),
-              width: 64,
-              height: 64,
-              fit: BoxFit.cover,
-              placeholder: ColoredBox(color: p.mist),
-              errorWidget: ColoredBox(color: p.mist),
-            ),
-          ),
-        ),
-        if (item.complete)
-          // Reached: a Dawn dot, as above the horizon. The subtitle says it.
-          Positioned(
-            right: 2,
-            bottom: 2,
-            child: ExcludeSemantics(
-              child: CircleAvatar(
-                radius: 10,
-                backgroundColor: p.dawn,
-                child: Icon(
-                  Icons.check,
-                  size: 14,
-                  color: DreamPalette.light.ink,
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Centered title, text and one button: empty, no-results and error states.

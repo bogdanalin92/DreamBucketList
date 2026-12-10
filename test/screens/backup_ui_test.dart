@@ -16,7 +16,9 @@ import 'package:bucketlist/utils/theme.dart';
 import 'package:bucketlist/viewmodels/bucket_list_view_model.dart';
 import 'package:bucketlist/services/preferences_service.dart';
 import 'package:bucketlist/widgets/backup_notice_dialog.dart';
+import 'package:bucketlist/widgets/dream_row.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
+import 'package:bucketlist/widgets/shared_empty_state.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
@@ -60,6 +62,10 @@ class _Fb implements FirebaseServiceInterface {
   @override
   Stream<List<BucketListItem>> getBucketListStream() =>
       const Stream<List<BucketListItem>>.empty();
+  Stream<List<BucketListItem>> Function() shared = Stream.empty;
+  @override
+  Stream<List<BucketListItem>> getSharedBucketListByUserId(String userId) =>
+      shared();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -291,40 +297,139 @@ void main() {
     },
   );
 
-  testWidgets('QR screen shows a sign-in prompt for anonymous users', (
-    tester,
+  Future<BucketListViewModel> shareCodeScreen(
+    WidgetTester tester,
+    User user,
+    List<BucketListItem> items,
   ) async {
+    final sync = _Sync();
+    final vm = BucketListViewModel(syncService: sync);
+    sync.controller.add(items);
     await tester.pumpWidget(
-      MaterialApp(
-        home: QRCodeScreen(currentUser: () => _User('a', isAnonymous: true)),
+      ChangeNotifierProvider<BucketListViewModel>.value(
+        value: vm,
+        child: MaterialApp(home: QRCodeScreen(currentUser: () => user)),
       ),
     );
     await tester.pump();
-    expect(find.byType(SignInToSharePrompt), findsOneWidget);
-    expect(find.byType(QrShareContent), findsNothing);
-  });
+    return vm;
+  }
 
-  testWidgets('QR screen shows the code for account users', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(home: QRCodeScreen(currentUser: () => _User('acc'))),
+  testWidgets(
+    'My share code: anonymous users are asked to sign in but can scan',
+    (tester) async {
+      final vm = await shareCodeScreen(
+        tester,
+        _User('a', isAnonymous: true),
+        [],
+      );
+      expect(find.byType(SignInToSharePrompt), findsOneWidget);
+      expect(find.byType(QrShareContent), findsNothing);
+      expect(find.text('Scan a friend’s code'), findsOneWidget);
+      vm.dispose();
+    },
+  );
+
+  testWidgets('My share code counts shared, backed-up dreams; no raw code', (
+    tester,
+  ) async {
+    BucketListItem dream(
+      String title, {
+      bool shareable = true,
+      bool localOnly = false,
+      bool isDeleted = false,
+    }) => BucketListItem(
+      userId: 'acc-uid-123',
+      id: title,
+      item: title,
+      shareable: shareable,
+      localOnly: localOnly,
+      isDeleted: isDeleted,
     );
-    await tester.pump();
+    final vm = await shareCodeScreen(tester, _User('acc-uid-123'), [
+      dream('Japan'),
+      dream('Run'),
+      dream('Private', shareable: false),
+      dream('Phone', localOnly: true),
+      dream('Gone', isDeleted: true),
+    ]);
     expect(find.byType(QrShareContent), findsOneWidget);
+    expect(find.text('2 dreams shared: Japan, Run'), findsOneWidget);
+    expect(find.textContaining('acc-uid'), findsNothing);
+    expect(find.text('Copy share code'), findsOneWidget);
+    expect(find.text('Scan a friend’s code'), findsOneWidget);
+    vm.dispose();
   });
 
-  testWidgets('My Shared tab prompts anonymous users to sign in', (
-    tester,
+  test('shared summary names two dreams and counts the rest', () {
+    expect(sharedSummary([]), startsWith('No dreams shared yet'));
+    expect(sharedSummary(['A']), '1 dream shared: A');
+    expect(sharedSummary(['A', 'B', 'C']), '3 dreams shared: A, B and 1 more');
+  });
+
+  Future<_Fb> friendScreen(
+    WidgetTester tester,
+    Stream<List<BucketListItem>> Function() shared,
   ) async {
+    final fb = _Fb(_User('me'))..shared = shared;
+    await tester.pumpWidget(const SizedBox()); // a fresh screen state
     await tester.pumpWidget(
       MaterialApp(
-        home: SharedBucketListScreen(
-          firebaseService: _Fb(_User('anon', isAnonymous: true)),
-        ),
+        home: SharedBucketListScreen(shareCode: 'friend', firebaseService: fb),
       ),
     );
     await tester.pump();
-    expect(find.byType(SignInToSharePrompt), findsOneWidget);
-    expect(find.text('Your Sharing QR Code'), findsNothing);
+    return fb;
+  }
+
+  testWidgets("Friend's dreams are read-only rows without ads", (tester) async {
+    await friendScreen(
+      tester,
+      () => Stream.value([
+        BucketListItem(
+          userId: 'friend',
+          id: 'a',
+          item: 'Japan',
+          details: 'Cherry blossoms',
+          shareable: true,
+        ),
+        // Never list the viewer's own items under a friend's code.
+        BucketListItem(userId: 'me', id: 'b', item: 'Mine', shareable: true),
+      ]),
+    );
+    await tester.pump();
+    expect(
+      find.text('Shared with you. You can look, not change.'),
+      findsOneWidget,
+    );
+    expect(find.text('Japan'), findsOneWidget);
+    expect(find.text('Mine'), findsNothing);
+    expect(find.text('Shared'), findsOneWidget);
+    expect(find.byTooltip('More actions'), findsNothing);
+    expect(find.byType(MediumRectangleAdWidget), findsNothing);
+    await tester.tap(find.text('Japan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cherry blossoms'), findsOneWidget);
+  });
+
+  testWidgets("Friend's dreams: empty list and a retryable error", (
+    tester,
+  ) async {
+    await friendScreen(tester, () => Stream.value([]));
+    await tester.pump();
+    expect(find.byType(SharedEmptyState), findsOneWidget);
+
+    var loads = 0;
+    await friendScreen(tester, () {
+      loads++;
+      return Stream.error(Exception('PERMISSION_DENIED: secret detail'));
+    });
+    await tester.pump();
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.textContaining('PERMISSION_DENIED'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(loads, 2);
   });
 
   test('view model updates when only the device-only flag changes', () async {

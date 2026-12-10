@@ -4,26 +4,14 @@ import 'package:provider/provider.dart';
 import 'addBucket.dart';
 import 'constants/dream_placeholders.dart';
 import 'constants/tag_constants.dart';
-import 'constants/units.dart';
 import 'models/bucket_list_item.dart';
-import 'services/preferences_service.dart';
 import 'utils/theme.dart';
 import 'viewmodels/bucket_list_view_model.dart';
 import 'widgets/dream_actions_sheet.dart';
+import 'widgets/dream_row.dart';
 import 'widgets/local_only_badge.dart';
 import 'widgets/medium_rectangle_ad_widget.dart';
 import 'widgets/universal_image.dart';
-
-/// "reached in May" for reached dreams, the amount for open ones, else ''.
-String dreamProgress(BucketListItem item) =>
-    item.complete
-        ? formatReachedDate(item.completedAt)
-        : item.price == null
-        ? ''
-        : formatAmount(
-          item.price!,
-          item.unit ?? PreferencesService.defaultCurrency,
-        );
 
 String _capitalized(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

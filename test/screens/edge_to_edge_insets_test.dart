@@ -78,7 +78,7 @@ void main() {
     final scroll = tester.widget<SingleChildScrollView>(
       find.byType(SingleChildScrollView),
     );
-    expect((scroll.padding as EdgeInsets).bottom, 32 + 48);
+    expect((scroll.padding as EdgeInsets).bottom, 24 + 48);
   });
 
   testWidgets('QR content does not overflow at 1.3x text on 320x568', (

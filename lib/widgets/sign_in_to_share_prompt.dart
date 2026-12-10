@@ -5,7 +5,7 @@ import '../screens/login_screen.dart';
 /// Shown instead of a share code to anonymous users: an anonymous uid is not
 /// a stable identity to share.
 ///
-/// Used by: QRCodeScreen, SharedBucketListScreen (My Shared tab)
+/// Used by: QRCodeScreen
 class SignInToSharePrompt extends StatelessWidget {
   const SignInToSharePrompt({super.key});
 
