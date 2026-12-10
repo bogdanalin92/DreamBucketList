@@ -28,6 +28,7 @@ class SyncService {
   Future<void>? _running;
   bool _runAgain = false;
   bool _migrated = false;
+  bool _disposed = false;
   DateTime _lastStamp = DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true);
 
   /// Completes once migration has run and the listeners are attached.
@@ -107,6 +108,7 @@ class SyncService {
   }
 
   void dispose() {
+    _disposed = true;
     for (final sub in _subs) {
       sub.cancel();
     }
@@ -117,6 +119,7 @@ class SyncService {
   static String _lastBackupKey(String uid) => 'last_backup_at_$uid';
 
   void _showLastBackup() {
+    if (_disposed) return; // a run can finish after dispose
     final uid = _account?.uid;
     final stored = uid == null ? null : _prefs?.getString(_lastBackupKey(uid));
     lastBackupAt.value = stored == null ? null : DateTime.tryParse(stored);
@@ -443,7 +446,7 @@ class SyncService {
     }
     await _attempt(_firebase.publishSharedItems);
     if (finished && _account?.uid == account.uid) {
-      await _prefs!.setString(
+      await _prefs?.setString(
         _lastBackupKey(account.uid),
         DateTime.now().toUtc().toIso8601String(),
       );

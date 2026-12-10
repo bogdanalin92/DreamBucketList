@@ -17,12 +17,13 @@ String lastBackupText(DateTime at, DateTime now) {
   if (ago.inMinutes < 60) {
     return ago.inMinutes == 1 ? '1 minute ago' : '${ago.inMinutes} minutes ago';
   }
+  // UTC dates: a 23-hour daylight-saving day still counts as one day.
   final days =
-      DateTime(
+      DateTime.utc(
         today.year,
         today.month,
         today.day,
-      ).difference(DateTime(local.year, local.month, local.day)).inDays;
+      ).difference(DateTime.utc(local.year, local.month, local.day)).inDays;
   if (days == 0) {
     return ago.inHours == 1 ? '1 hour ago' : '${ago.inHours} hours ago';
   }

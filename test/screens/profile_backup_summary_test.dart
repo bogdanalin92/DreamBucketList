@@ -64,6 +64,11 @@ void main() {
     expect(lastBackupText(DateTime(2026, 12, 9, 23), now), 'yesterday');
     expect(lastBackupText(DateTime(2026, 5, 4, 9), now), 'on 4 May');
     expect(lastBackupText(DateTime(2025, 5, 4, 9), now), 'on 4 May 2025');
+    // Across a 23-hour daylight-saving day it is still yesterday.
+    expect(
+      lastBackupText(DateTime(2026, 3, 29, 20), DateTime(2026, 3, 30, 20)),
+      'yesterday',
+    );
   });
 
   testWidgets('counts backed-up, phone-only and waiting dreams', (
