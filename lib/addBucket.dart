@@ -40,10 +40,14 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     text: AmountField.textOf(_original?.price),
   );
   late String? _image = _original?.image;
-  // A dream from before units keeps null (shown in the default currency)
-  // until the user picks one.
-  late String? _unit =
-      _original == null ? PreferencesService.defaultCurrency : _original!.unit;
+  late String? _unit = _startUnit;
+
+  /// An amount from before units keeps null (shown in the default currency)
+  /// until the user picks one; any other dream starts with the unit shown.
+  String? get _startUnit =>
+      _original?.price != null
+          ? _original!.unit
+          : PreferencesService.defaultCurrency;
   late bool _reached = _original?.complete ?? false;
   late bool _shareable = _original?.shareable ?? false;
   late bool _deviceOnly = _original?.localOnly ?? false; // accounts only
@@ -71,7 +75,7 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     return _titleController.text != o.item ||
         _notesController.text != (o.details ?? '') ||
         _priceController.text != AmountField.textOf(o.price) ||
-        _unit != o.unit ||
+        _unit != _startUnit ||
         _image != o.image ||
         !listEquals(_tags, o.tags) ||
         _reached != o.complete ||

@@ -20,8 +20,6 @@ import 'widgets/local_only_badge.dart';
 import 'widgets/native_ad_item_widget.dart';
 import 'widgets/profile_avatar_button.dart';
 import 'constants/dream_placeholders.dart';
-import 'constants/units.dart';
-import 'services/preferences_service.dart';
 import 'widgets/universal_image.dart';
 
 /// Bottom padding of the Home list: room for the FAB plus the system
@@ -34,13 +32,7 @@ EdgeInsets homeListPadding(BuildContext context) =>
 String dreamSubtitle(BucketListItem item) {
   final s = [
     if (item.tags.isNotEmpty) TagConstants.getTagName(item.tags.first),
-    if (item.complete)
-      formatReachedDate(item.completedAt)
-    else if (item.price != null)
-      formatAmount(
-        item.price!,
-        item.unit ?? PreferencesService.defaultCurrency,
-      ),
+    dreamProgress(item),
   ].where((part) => part.isNotEmpty).join(' · ');
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }

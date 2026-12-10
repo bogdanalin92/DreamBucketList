@@ -79,7 +79,14 @@ class UniversalImage extends StatelessWidget {
   }
 
   Widget _onError(BuildContext context, Object error, StackTrace? stack) =>
-      errorWidget ?? const Icon(Icons.error);
+      _errorBox();
+
+  /// Keeps the image's size on failure so nothing below it jumps.
+  Widget _errorBox() => SizedBox(
+    width: width,
+    height: height,
+    child: errorWidget ?? const Icon(Icons.error),
+  );
 
   static Widget _fadeIn(
     BuildContext context,
@@ -100,7 +107,7 @@ class UniversalImage extends StatelessWidget {
   Widget _buildCloudImage(int? cacheWidth) => _CloudImage(
     path: imagePath,
     builder: (snapshot) {
-      if (snapshot.hasError) return errorWidget ?? const Icon(Icons.error);
+      if (snapshot.hasError) return _errorBox();
       if (!snapshot.hasData) {
         // Keep the final size while resolving so nothing below jumps.
         return SizedBox(width: width, height: height, child: placeholder);
@@ -121,8 +128,7 @@ class UniversalImage extends StatelessWidget {
       placeholder:
           (context, url) =>
               placeholder ?? const Center(child: CircularProgressIndicator()),
-      errorWidget:
-          (context, url, error) => errorWidget ?? const Icon(Icons.error),
+      errorWidget: (context, url, error) => _errorBox(),
       maxWidthDiskCache: 800, // Limit disk cache width
       maxHeightDiskCache: 800, // Limit disk cache height
     );

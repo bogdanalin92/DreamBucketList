@@ -14,19 +14,19 @@ import 'widgets/local_only_badge.dart';
 import 'widgets/medium_rectangle_ad_widget.dart';
 import 'widgets/universal_image.dart';
 
-/// "Reached in May" for reached dreams, the amount for open ones, else ''.
-String dreamProgressLine(BucketListItem item) {
-  final s =
-      item.complete
-          ? formatReachedDate(item.completedAt)
-          : item.price == null
-          ? ''
-          : formatAmount(
-            item.price!,
-            item.unit ?? PreferencesService.defaultCurrency,
-          );
-  return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-}
+/// "reached in May" for reached dreams, the amount for open ones, else ''.
+String dreamProgress(BucketListItem item) =>
+    item.complete
+        ? formatReachedDate(item.completedAt)
+        : item.price == null
+        ? ''
+        : formatAmount(
+          item.price!,
+          item.unit ?? PreferencesService.defaultCurrency,
+        );
+
+String _capitalized(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// Dream detail (Penpot 04): photo hero, read-only content and actions.
 /// Editing happens in [AddBucketListScreen].
@@ -52,7 +52,7 @@ class ViewItemBucket extends StatelessWidget {
     final theme = Theme.of(context);
     final p = DreamPalette.of(context);
     final insets = MediaQuery.paddingOf(context);
-    final progress = dreamProgressLine(item);
+    final progress = _capitalized(dreamProgress(item));
     final notes = item.details?.trim() ?? '';
 
     return Scaffold(

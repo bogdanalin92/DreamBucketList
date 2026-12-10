@@ -24,6 +24,42 @@ void main() {
     expect(tester.getSize(find.byType(UniversalImage)).height, 150);
   });
 
+  testWidgets('a photo that fails to load keeps its size', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Column(
+          children: [
+            UniversalImage(
+              imagePath: '/data/broken-photo.jpg',
+              width: 100,
+              height: 150,
+              errorWidget: ColoredBox(color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+    // Let the real file read fail, then build the error state.
+    final errorBox = find.descendant(
+      of: find.byType(UniversalImage),
+      matching: find.byType(ColoredBox),
+    );
+    for (var i = 0; i < 40 && errorBox.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    expect(
+      find.descendant(
+        of: find.byType(UniversalImage),
+        matching: find.byType(ColoredBox),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getSize(find.byType(UniversalImage)).height, 150);
+  });
+
   testWidgets('a zero-width image does not trip the cacheWidth assertion', (
     tester,
   ) async {

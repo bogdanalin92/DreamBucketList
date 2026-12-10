@@ -14,6 +14,7 @@ import 'package:bucketlist/services/sync_service.dart';
 import 'package:bucketlist/viewItem.dart';
 import 'package:bucketlist/utils/theme.dart';
 import 'package:bucketlist/viewmodels/bucket_list_view_model.dart';
+import 'package:bucketlist/services/preferences_service.dart';
 import 'package:bucketlist/widgets/backup_notice_dialog.dart';
 import 'package:bucketlist/widgets/medium_rectangle_ad_widget.dart';
 import 'package:bucketlist/widgets/sign_in_to_share_prompt.dart';
@@ -427,6 +428,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(sync.calls, ['setDeviceOnly:true', 'update']);
     expect(sync.updated!.image, '/local/new.jpg');
+    vm.dispose();
+  });
+
+  testWidgets('an amount added to a dream without one gets the shown unit', (
+    tester,
+  ) async {
+    final item = BucketListItem(userId: 'acc', id: 'a', item: 'A');
+    final (sync, vm) = await openEdit(tester, item);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount (optional)'),
+      '100',
+    );
+    // The focused field scrolls itself into view first.
+    await tester.pump(const Duration(milliseconds: 300));
+    await _tapVisible(tester, find.text('Save dream'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(sync.updated!.price, 100);
+    expect(sync.updated!.unit, PreferencesService.defaultCurrency);
+    await tester.pump(const Duration(seconds: 2));
     vm.dispose();
   });
 
