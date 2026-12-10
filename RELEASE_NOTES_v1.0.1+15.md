@@ -1,0 +1,7 @@
+- A fresh new look, with light and dark themes that can follow your phone
+- Your dreams on a horizon: reached dreams rise above the line
+- Amounts in any currency, or count items or days
+- See when you reached a dream
+- Profile shows what is backed up and when, and backs up the rest in one tap
+- Easier sharing: copy your code, or scan one from a photo or type it
+- Clearer messages when something goes wrong
