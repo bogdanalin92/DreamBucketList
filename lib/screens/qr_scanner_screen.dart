@@ -7,15 +7,13 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../utils/qr_scanner_util.dart';
 import '../utils/share_code.dart';
+import '../utils/theme.dart';
 
 /// Reads a friend's share code from the camera, a photo, or typing, and pops
 /// it once it passes [isValidShareCode]. The camera is optional: if it is
 /// denied, the other two still work.
 class QRScannerScreen extends StatefulWidget {
-  const QRScannerScreen({super.key, this.controller});
-
-  /// Test hook; defaults to a camera controller.
-  final MobileScannerController? controller;
+  const QRScannerScreen({super.key});
 
   @override
   State<QRScannerScreen> createState() => _QRScannerScreenState();
@@ -25,8 +23,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
     with WidgetsBindingObserver {
   // One controller for the screen's lifetime. MobileScanner only observes the
   // app lifecycle for controllers it creates itself, so this screen does it.
-  late final MobileScannerController controller =
-      widget.controller ?? MobileScannerController();
+  final MobileScannerController controller = MobileScannerController();
   final _codeController = TextEditingController();
   final _qrScannerUtil = QRScannerUtil();
   bool _hasScanned = false;
@@ -149,8 +146,12 @@ class _QRScannerScreenState extends State<QRScannerScreen>
     }
   }
 
+  /// The lifecycle observer does not restart a camera without permission
+  /// (the permission dialog itself pauses and resumes the app), so after
+  /// allowing it in Settings the user retries here.
   Widget _cameraError(BuildContext context, MobileScannerException error) {
     final theme = Theme.of(context);
+    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
     return ColoredBox(
       color: theme.colorScheme.surfaceContainerHighest,
       child: Center(
@@ -162,7 +163,7 @@ class _QRScannerScreenState extends State<QRScannerScreen>
               const Icon(Icons.no_photography_outlined, size: 40),
               const SizedBox(height: 12),
               Text(
-                error.errorCode == MobileScannerErrorCode.permissionDenied
+                denied
                     ? 'DreamBucket has no access to the camera. Allow it in '
                         'your phone settings, or use a photo or the code below.'
                     : "The camera isn't available. Use a photo or the code "
@@ -170,6 +171,10 @@ class _QRScannerScreenState extends State<QRScannerScreen>
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge,
               ),
+              if (denied) ...[
+                const SizedBox(height: 12),
+                TextButton(onPressed: _start, child: const Text('Try again')),
+              ],
             ],
           ),
         ),
@@ -192,46 +197,62 @@ class _QRScannerScreenState extends State<QRScannerScreen>
       ),
       body: SafeArea(
         top: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: MobileScanner(
-                controller: controller,
-                onDetect: _onDetect,
-                errorBuilder: _cameraError,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        // The camera stays behind the controls, which scroll when the
+        // keyboard leaves little room; the camera is never rebuilt.
+        child: LayoutBuilder(
+          builder:
+              (context, box) => Stack(
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: _readingPhoto ? null : _pickPhoto,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Pick from photos'),
+                  Positioned.fill(
+                    child: MobileScanner(
+                      controller: controller,
+                      onDetect: _onDetect,
+                      errorBuilder: _cameraError,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _codeController,
-                    textInputAction: TextInputAction.go,
-                    autocorrect: false,
-                    decoration: InputDecoration(
-                      labelText: 'Or type a share code',
-                      suffixIcon: IconButton(
-                        tooltip: 'Open',
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () => _accept(_codeController.text),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: box.maxHeight),
+                      child: Material(
+                        color: DreamPalette.of(context).canvas,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: _controls(),
+                        ),
                       ),
                     ),
-                    onSubmitted: _accept,
                   ),
                 ],
               ),
-            ),
-          ],
         ),
       ),
     );
   }
+
+  Widget _controls() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      OutlinedButton.icon(
+        onPressed: _readingPhoto ? null : _pickPhoto,
+        icon: const Icon(Icons.photo_library_outlined),
+        label: const Text('Pick from photos'),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _codeController,
+        textInputAction: TextInputAction.go,
+        autocorrect: false,
+        decoration: InputDecoration(
+          labelText: 'Or type a share code',
+          suffixIcon: IconButton(
+            tooltip: 'Open',
+            icon: const Icon(Icons.arrow_forward),
+            onPressed: () => _accept(_codeController.text),
+          ),
+        ),
+        onSubmitted: _accept,
+      ),
+    ],
+  );
 }

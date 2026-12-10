@@ -9,6 +9,7 @@ class FakeSyncService implements SyncService {
   final controller = StreamController<List<BucketListItem>>.broadcast();
   final added = <BucketListItem>[];
   final updated = <BucketListItem>[];
+  Object? failWith;
 
   @override
   Stream<List<BucketListItem>> getBucketListStream() => controller.stream;
@@ -17,8 +18,15 @@ class FakeSyncService implements SyncService {
   Future<void> addBucketListItem(BucketListItem item) async => added.add(item);
 
   @override
-  Future<void> updateBucketListItem(BucketListItem item) async =>
-      updated.add(item);
+  Future<void> updateBucketListItem(BucketListItem item) async {
+    if (failWith != null) throw failWith!;
+    updated.add(item);
+  }
+
+  @override
+  Future<void> deleteBucketListItem(String id) async {
+    if (failWith != null) throw failWith!;
+  }
 
   @override
   Future<void> syncNow() async {}
@@ -86,4 +94,25 @@ void main() {
     vm.dispose();
     await fake.controller.close();
   });
+
+  test(
+    'a failed edit is thrown to the caller, not shown as a list error',
+    () async {
+      final fake = FakeSyncService()..failWith = StateError('Item a not found');
+      final vm = BucketListViewModel(syncService: fake);
+      final a = BucketListItem(userId: 'u', id: 'a', item: 'A');
+      fake.controller.add([a]);
+      await Future<void>.delayed(Duration.zero);
+
+      await expectLater(vm.toggleItemComplete(a), throwsStateError);
+      await expectLater(vm.updateBucketListItem(a), throwsStateError);
+      await expectLater(vm.deleteBucketListItem('a'), throwsStateError);
+      // Home keeps showing the list.
+      expect(vm.hasError, isFalse);
+      expect(vm.items, [a]);
+
+      vm.dispose();
+      await fake.controller.close();
+    },
+  );
 }

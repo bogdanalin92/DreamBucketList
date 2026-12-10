@@ -142,9 +142,13 @@ class ViewItemBucket extends StatelessWidget {
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed:
-                          () => context
-                              .read<BucketListViewModel>()
-                              .toggleItemComplete(item),
+                          () => runDreamChange(
+                            ScaffoldMessenger.of(context),
+                            () => context
+                                .read<BucketListViewModel>()
+                                .toggleItemComplete(item),
+                            "Couldn't update this dream. Try again.",
+                          ),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(52),
                       ),
@@ -202,7 +206,12 @@ class ViewItemBucket extends StatelessWidget {
   Future<void> _delete(BuildContext context, BucketListItem item) async {
     if (!await confirmDeleteDream(context) || !context.mounted) return;
     final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    await viewModel.deleteBucketListItem(item.id);
+    await runDreamChange(
+      messenger,
+      () => viewModel.deleteBucketListItem(item.id),
+      "Couldn't delete this dream. Try again.",
+    );
   }
 }

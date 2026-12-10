@@ -150,7 +150,6 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
     // Read before leaving: the page is gone once it pops.
     final viewModel = context.read<BucketListViewModel>();
     final messenger = ScaffoldMessenger.of(context);
-    final errorColor = Theme.of(context).colorScheme.error;
     final auth = context.read<AuthProvider>();
     final isAnonymous = auth.isAnonymous;
 
@@ -219,12 +218,9 @@ class _AddBucketListScreenState extends State<AddBucketListScreen> {
               .withCompletion(_reached),
         );
       }
-    } catch (e) {
+    } catch (_) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text('Could not save the dream: $e'),
-          backgroundColor: errorColor,
-        ),
+        const SnackBar(content: Text("Couldn't save the dream. Try again.")),
       );
     }
   }

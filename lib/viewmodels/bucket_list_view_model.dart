@@ -232,50 +232,41 @@ class BucketListViewModel extends BaseViewModel {
     }
   }
 
+  // Mutations throw to the caller, which tells the user; hasError is only
+  // for loading the list, so one failed edit never hides the whole list.
+
   /// Add a new bucket list item
   Future<void> addBucketListItem(BucketListItem item) async {
-    try {
-      // Don't set loading state for fast operations to prevent UI flicker
-      await _syncService.addBucketListItem(item);
-      clearError();
+    // Don't set loading state for fast operations to prevent UI flicker
+    await _syncService.addBucketListItem(item);
+    clearError();
 
-      // Invalidate filter caches
-      _lastFilterVersion = 0;
-      _cachedCompletedItems = null;
-      _cachedPendingItems = null;
-    } catch (e) {
-      setError(e.toString());
-    }
+    // Invalidate filter caches
+    _lastFilterVersion = 0;
+    _cachedCompletedItems = null;
+    _cachedPendingItems = null;
   }
 
   /// Update an existing bucket list item
   Future<void> updateBucketListItem(BucketListItem item) async {
-    try {
-      await _syncService.updateBucketListItem(item);
-      clearError();
+    await _syncService.updateBucketListItem(item);
+    clearError();
 
-      // Invalidate filter caches
-      _lastFilterVersion = 0;
-      _cachedCompletedItems = null;
-      _cachedPendingItems = null;
-    } catch (e) {
-      setError(e.toString());
-    }
+    // Invalidate filter caches
+    _lastFilterVersion = 0;
+    _cachedCompletedItems = null;
+    _cachedPendingItems = null;
   }
 
   /// Delete a bucket list item by ID
   Future<void> deleteBucketListItem(String id) async {
-    try {
-      await _syncService.deleteBucketListItem(id);
-      clearError();
+    await _syncService.deleteBucketListItem(id);
+    clearError();
 
-      // Invalidate filter caches
-      _lastFilterVersion = 0;
-      _cachedCompletedItems = null;
-      _cachedPendingItems = null;
-    } catch (e) {
-      setError(e.toString());
-    }
+    // Invalidate filter caches
+    _lastFilterVersion = 0;
+    _cachedCompletedItems = null;
+    _cachedPendingItems = null;
   }
 
   /// Switch an item between backed up and Device-only. Returns after the

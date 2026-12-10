@@ -1,10 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/bucket_list_item.dart';
+import '../providers/auth_provider.dart';
 import '../services/interfaces/firebase_service_interface.dart';
 import '../utils/theme.dart';
 import '../viewmodels/bucket_list_view_model.dart';
@@ -12,8 +12,8 @@ import '../widgets/sign_in_to_share_prompt.dart';
 import 'qr_scanner_screen.dart';
 import 'shared_bucket_list_screen.dart';
 
-/// QR modules: Ink indigo on the always-white card, in both themes.
-const Color qrInk = Color(0xFF1F2350);
+/// QR modules: light Ink on the always-white card, in both themes.
+final Color qrInk = DreamPalette.light.ink;
 
 /// Dreams a friend with the share code can see: shared and backed up.
 List<BucketListItem> sharedDreams(Iterable<BucketListItem> items) => [
@@ -24,21 +24,16 @@ List<BucketListItem> sharedDreams(Iterable<BucketListItem> items) => [
 /// "06 My share code": the QR friends scan, what it shows them, and the way
 /// to open a friend's code.
 class QRCodeScreen extends StatelessWidget {
-  /// Test hooks; default to the signed-in Firebase user and the Firestore
-  /// service of the friend's dreams screen.
-  final User? Function()? currentUser;
+  /// Test hook; defaults to the Firestore service of the friend's screen.
   final FirebaseServiceInterface? firebaseService;
-  const QRCodeScreen({super.key, this.currentUser, this.firebaseService});
-
-  User? get _user =>
-      currentUser != null ? currentUser!() : FirebaseAuth.instance.currentUser;
+  const QRCodeScreen({super.key, this.firebaseService});
 
   Future<void> _scan(BuildContext context) async {
     final code = await Navigator.of(
       context,
     ).push<String>(MaterialPageRoute(builder: (_) => const QRScannerScreen()));
     if (code == null || !context.mounted) return;
-    if (code == _user?.uid) {
+    if (code == context.read<AuthProvider>().userId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("That's your own share code.")),
       );
@@ -69,8 +64,9 @@ class QRCodeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = _user;
-    final account = user != null && !user.isAnonymous;
+    // Watched: signing in from the prompt below shows the code on return.
+    final auth = context.watch<AuthProvider>();
+    final account = !auth.isAnonymous && auth.userId.isNotEmpty;
     // Selected every build (not only for accounts): select must not be
     // called conditionally.
     final shared = context.select<BucketListViewModel, List<String>>(
@@ -87,8 +83,8 @@ class QRCodeScreen extends StatelessWidget {
       body:
           account
               ? QrShareContent(
-                userId: user.uid,
-                onCopy: () => _copy(context, user.uid),
+                userId: auth.userId,
+                onCopy: () => _copy(context, auth.userId),
                 shared: shared,
                 scanButton: scan,
               )
@@ -165,11 +161,11 @@ class QrShareContent extends StatelessWidget {
                   data: userId,
                   size: 220,
                   backgroundColor: Colors.white,
-                  eyeStyle: const QrEyeStyle(
+                  eyeStyle: QrEyeStyle(
                     eyeShape: QrEyeShape.square,
                     color: qrInk,
                   ),
-                  dataModuleStyle: const QrDataModuleStyle(
+                  dataModuleStyle: QrDataModuleStyle(
                     dataModuleShape: QrDataModuleShape.square,
                     color: qrInk,
                   ),

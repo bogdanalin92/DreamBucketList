@@ -103,8 +103,11 @@ class _Sync implements SyncService {
   @override
   Future<void> updateBucketListItem(BucketListItem item) async {
     calls.add('update');
+    if (failUpdate) throw StateError('Item ${item.id} not found');
     updated = item;
   }
+
+  bool failUpdate = false;
 
   @override
   final Future<void> ready = Future.value();
@@ -127,8 +130,8 @@ class _Sync implements SyncService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<AuthProvider> _auth(User user) async {
-  final auth = _Auth(user);
+Future<AuthProvider> _auth(User user, [_Auth? service]) async {
+  final auth = service ?? _Auth(user);
   final provider = AuthProvider(
     authService: auth,
     firestoreService: _Fb(user),
@@ -302,13 +305,17 @@ void main() {
     User user,
     List<BucketListItem> items,
   ) async {
+    final auth = (await tester.runAsync(() => _auth(user)))!;
     final sync = _Sync();
     final vm = BucketListViewModel(syncService: sync);
     sync.controller.add(items);
     await tester.pumpWidget(
-      ChangeNotifierProvider<BucketListViewModel>.value(
-        value: vm,
-        child: MaterialApp(home: QRCodeScreen(currentUser: () => user)),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<BucketListViewModel>.value(value: vm),
+        ],
+        child: const MaterialApp(home: QRCodeScreen()),
       ),
     );
     await tester.pump();
@@ -358,6 +365,35 @@ void main() {
     expect(find.textContaining('acc-uid'), findsNothing);
     expect(find.text('Copy share code'), findsOneWidget);
     expect(find.text('Scan a friend’s code'), findsOneWidget);
+    vm.dispose();
+  });
+
+  testWidgets('My share code shows the code after signing in', (tester) async {
+    final anon = _User('anon-uid-1234567890', isAnonymous: true);
+    final service = _Auth(anon);
+    final auth = (await tester.runAsync(() => _auth(anon, service)))!;
+    final sync = _Sync();
+    final vm = BucketListViewModel(syncService: sync);
+    sync.controller.add([]);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<BucketListViewModel>.value(value: vm),
+        ],
+        child: const MaterialApp(home: QRCodeScreen()),
+      ),
+    );
+    expect(find.byType(SignInToSharePrompt), findsOneWidget);
+
+    final account = _User('acc-uid-123');
+    service.user = account;
+    await tester.runAsync(() async {
+      service.changes.add(account);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    expect(find.byType(QrShareContent), findsOneWidget);
     vm.dispose();
   });
 
@@ -589,6 +625,21 @@ void main() {
     await tester.pump();
     expect(sync.updated!.complete, isTrue);
     expect(sync.updated!.completedAt, isNotNull);
+    vm.dispose();
+  });
+
+  testWidgets('a failed change on the detail screen says so, kindly', (
+    tester,
+  ) async {
+    final item = BucketListItem(userId: 'acc', id: 'a', item: 'A');
+    final (sync, vm) = await openDetail(tester, item);
+    sync.failUpdate = true;
+    await _tapVisible(tester, find.text('Mark as reached'));
+    await tester.pump();
+    expect(find.text("Couldn't update this dream. Try again."), findsOneWidget);
+    expect(find.textContaining('not found'), findsNothing);
+    expect(vm.hasError, isFalse);
+    await tester.pump(const Duration(seconds: 5));
     vm.dispose();
   });
 

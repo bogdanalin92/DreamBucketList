@@ -175,10 +175,7 @@ class _SharedBucketListScreenState extends State<SharedBucketListScreen> {
               return DreamRow(
                 key: ValueKey(item.id),
                 item: item,
-                selected: false,
                 onTap: () => _showDream(item),
-                onLongPress: null,
-                onMore: null,
                 showMore: false,
               );
             },

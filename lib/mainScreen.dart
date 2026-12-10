@@ -178,9 +178,14 @@ class _MainscreenState extends State<Mainscreen> {
     );
     if (action == null || !mounted) return;
     final viewModel = context.read<BucketListViewModel>();
+    final messenger = ScaffoldMessenger.of(context);
     switch (action) {
       case DreamAction.toggleReached:
-        await viewModel.toggleItemComplete(item);
+        await runDreamChange(
+          messenger,
+          () => viewModel.toggleItemComplete(item),
+          "Couldn't update this dream. Try again.",
+        );
       case DreamAction.backUp:
         await _backUp([item]);
       case DreamAction.share:
@@ -189,7 +194,11 @@ class _MainscreenState extends State<Mainscreen> {
         _push(AddBucketListScreen(existingItem: item));
       case DreamAction.delete:
         if (await confirmDeleteDream(context)) {
-          await viewModel.deleteBucketListItem(item.id);
+          await runDreamChange(
+            messenger,
+            () => viewModel.deleteBucketListItem(item.id),
+            "Couldn't delete this dream. Try again.",
+          );
         }
     }
   }

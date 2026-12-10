@@ -86,3 +86,17 @@ Future<bool> confirmDeleteDream(BuildContext context) async =>
           ),
     ) ??
     false;
+
+/// Runs a change to a dream. A failure becomes [failed] in a SnackBar, never
+/// the raw error, and the list stays on screen.
+Future<void> runDreamChange(
+  ScaffoldMessengerState messenger,
+  Future<void> Function() change,
+  String failed,
+) async {
+  try {
+    await change();
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
+  }
+}

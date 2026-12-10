@@ -42,4 +42,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, code);
   });
+
+  testWidgets('the scanner fits a small phone with the keyboard open', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder:
+              (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  viewInsets: const EdgeInsets.only(bottom: 300),
+                  textScaler: const TextScaler.linear(2),
+                ),
+                child: const QRScannerScreen(),
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

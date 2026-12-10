@@ -38,10 +38,10 @@ class DreamRow extends StatelessWidget {
   const DreamRow({
     super.key,
     required this.item,
-    required this.selected,
+    this.selected = false,
     required this.onTap,
-    required this.onLongPress,
-    required this.onMore,
+    this.onLongPress,
+    this.onMore,
     this.showMore = true,
   });
 
